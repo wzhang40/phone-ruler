@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CZcRr8+SyFeizEpqpkpxTrpJOOTIRDqQTJf3eWfiZkU='; style-src 'sha256-UpocZdBUs+Oqddsskra2sPlZhLBmX9CFn0JmtewCoDY='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jEk2T89a4njaOeMMzqKrW6ndBRwIiQOscfUlk4RgFa4='; style-src 'sha256-dn96+zGOuSfJBabsK0sC1CQMetM9pP83ZvJP7/DQk5Q='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Phone Ruler</title>
@@ -14,13 +14,16 @@ main { padding: 8px max(12px, env(safe-area-inset-left)) 24px max(12px, env(safe
 p { margin: 6px 0; }
 label { margin-right: 12px; }
 .unit { white-space: nowrap; }
-select, button { font: inherit; }
+select, button, input { font: inherit; }
 select { max-width: 100%; }
+input[type=number] { width: 6em; }
 input[type=range] { width: 100%; }
-#reading { font-size: 20px; font-variant-numeric: tabular-nums; }
+#params label { display: inline-block; margin: 2px 12px 2px 0; }
+#reading { font-size: 18px; font-variant-numeric: tabular-nums; }
 #warn { color: #a40000; }
-#warn:empty { display: none; }
+#warn:empty, #reading:empty { display: none; }
 .small { font-size: 14px; color: #444; }
+summary { cursor: pointer; }
 @media (prefers-color-scheme: dark) {
   body { background: #000; color: #eee; }
   .small { color: #bbb; }
@@ -29,28 +32,37 @@ input[type=range] { width: 100%; }
 </style>
 </head>
 <body>
-<canvas id="ruler" aria-label="Ruler"></canvas>
+<canvas id="ruler" aria-label="Drawing at true size"></canvas>
 <main>
-<p id="reading">Tap or drag on the ruler to measure.</p>
+<p id="reading"></p>
 <p id="warn" role="alert"></p>
 <p>
-  Unit:
+  <label for="tool">Tool:</label>
+  <select id="tool"></select>
+  <span class="unit">
   <label class="unit"><input type="radio" name="unit" value="mm" checked> mm</label>
   <label class="unit"><input type="radio" name="unit" value="cm"> cm</label>
   <label class="unit"><input type="radio" name="unit" value="in"> inch</label>
+  </span>
 </p>
-<p><label for="model">Device:</label><br><select id="model"></select></p>
-<p id="status" class="small"></p>
-<p>
-  <label for="adjust">Fine adjustment: <span id="adjustText">100.0%</span></label>
-  <button id="reset" type="button">Reset</button><br>
-  <input id="adjust" type="range" min="90" max="110" step="0.1" value="100">
-</p>
-<p><label><input id="card" type="checkbox"> Show a bank card outline (85.60 x 53.98 mm) to check the scale</label></p>
-<p id="details" class="small"></p>
+<div id="params"></div>
+<p id="info" class="small"></p>
+<details id="scale">
+  <summary>Screen scale: <span id="scaleSummary"></span></summary>
+  <p><label for="model">Device:</label><br><select id="model"></select></p>
+  <p id="status" class="small"></p>
+  <p>
+    <label for="adjust">Fine adjustment: <span id="adjustText">100.0%</span></label>
+    <button id="reset" type="button">Reset</button><br>
+    <input id="adjust" type="range" min="90" max="110" step="0.1" value="100">
+  </p>
+  <p><label><input id="card" type="checkbox"> Show a bank card outline (85.60 x 53.98 mm) to check the scale</label></p>
+  <p id="details" class="small"></p>
+</details>
 <p class="small">
-  The ruler starts at the left edge of the screen. Accuracy depends on the device data and on the
-  browser zoom being 100%. Check it against a real ruler or a bank card before relying on it.
+  Everything is drawn at true size from the left edge of the screen. Accuracy depends on the device data and on the
+  browser zoom being 100%. Check the scale against a real ruler or a bank card before relying on it.
+  Fastener sizes are nominal values from the standards; real parts vary within tolerances.
   This page stores nothing and sends nothing.
 </p>
 </main>
@@ -185,97 +197,479 @@ async function detect() {
   return { list: [], how: 'nothing (not an iPhone, iPad or Android device)' };
 }
 
+// ---- Fastener data (nominal sizes, mm) ----
+// Metric, preferred sizes. p = coarse thread pitch (ISO 261); nut: s = width across flats,
+// m = height (ISO 4032); boltK = hex head height (ISO 4014/4017); washer d1, d2, h (ISO 7089);
+// cap screw dk = head diameter, ck = head height, key = hex key size (ISO 4762). See README.
+const METRIC = [
+  { name: 'M1.6', d: 1.6, p: 0.35, s: 3.2, m: 1.3, boltK: 1.1, d1: 1.7, d2: 4, h: 0.3, dk: 3, ck: 1.6, key: 1.5 },
+  { name: 'M2', d: 2, p: 0.4, s: 4, m: 1.6, boltK: 1.4, d1: 2.2, d2: 5, h: 0.3, dk: 3.8, ck: 2, key: 1.5 },
+  { name: 'M2.5', d: 2.5, p: 0.45, s: 5, m: 2, boltK: 1.7, d1: 2.7, d2: 6, h: 0.5, dk: 4.5, ck: 2.5, key: 2 },
+  { name: 'M3', d: 3, p: 0.5, s: 5.5, m: 2.4, boltK: 2, d1: 3.2, d2: 7, h: 0.5, dk: 5.5, ck: 3, key: 2.5 },
+  { name: 'M4', d: 4, p: 0.7, s: 7, m: 3.2, boltK: 2.8, d1: 4.3, d2: 9, h: 0.8, dk: 7, ck: 4, key: 3 },
+  { name: 'M5', d: 5, p: 0.8, s: 8, m: 4.7, boltK: 3.5, d1: 5.3, d2: 10, h: 1, dk: 8.5, ck: 5, key: 4 },
+  { name: 'M6', d: 6, p: 1, s: 10, m: 5.2, boltK: 4, d1: 6.4, d2: 12, h: 1.6, dk: 10, ck: 6, key: 5 },
+  { name: 'M8', d: 8, p: 1.25, s: 13, m: 6.8, boltK: 5.3, d1: 8.4, d2: 16, h: 1.6, dk: 13, ck: 8, key: 6 },
+  { name: 'M10', d: 10, p: 1.5, s: 16, m: 8.4, boltK: 6.4, d1: 10.5, d2: 20, h: 2, dk: 16, ck: 10, key: 8 },
+  { name: 'M12', d: 12, p: 1.75, s: 18, m: 10.8, boltK: 7.5, d1: 13, d2: 24, h: 2.5, dk: 18, ck: 12, key: 10 },
+  { name: 'M16', d: 16, p: 2, s: 24, m: 14.8, boltK: 10, d1: 17, d2: 30, h: 3, dk: 24, ck: 16, key: 14 },
+  { name: 'M20', d: 20, p: 2.5, s: 30, m: 18, boltK: 12.5, d1: 21, d2: 37, h: 3, dk: 30, ck: 20, key: 17 },
+  { name: 'M24', d: 24, p: 3, s: 36, m: 21.5, boltK: 15, d1: 25, d2: 44, h: 4, dk: 36, ck: 24, key: 19 },
+  { name: 'M30', d: 30, p: 3.5, s: 46, m: 25.6, boltK: 18.7, d1: 31, d2: 56, h: 4, dk: 45, ck: 30, key: 22 },
+  { name: 'M36', d: 36, p: 4, s: 55, m: 31, boltK: 22.5, d1: 37, d2: 66, h: 5, dk: 54, ck: 36, key: 27 }
+];
+// Inch, UNC (ASME B1.1) with finished hex nuts (ASME B18.2.2), basic sizes in inches.
+const INCH = [
+  { name: '1/4"', d: 1 / 4, tpi: 20, s: 7 / 16, m: 7 / 32 },
+  { name: '5/16"', d: 5 / 16, tpi: 18, s: 1 / 2, m: 17 / 64 },
+  { name: '3/8"', d: 3 / 8, tpi: 16, s: 9 / 16, m: 21 / 64 },
+  { name: '7/16"', d: 7 / 16, tpi: 14, s: 11 / 16, m: 3 / 8 },
+  { name: '1/2"', d: 1 / 2, tpi: 13, s: 3 / 4, m: 7 / 16 },
+  { name: '9/16"', d: 9 / 16, tpi: 12, s: 7 / 8, m: 31 / 64 },
+  { name: '5/8"', d: 5 / 8, tpi: 11, s: 15 / 16, m: 35 / 64 },
+  { name: '3/4"', d: 3 / 4, tpi: 10, s: 9 / 8, m: 41 / 64 },
+  { name: '7/8"', d: 7 / 8, tpi: 9, s: 21 / 16, m: 3 / 4 },
+  { name: '1"', d: 1, tpi: 8, s: 3 / 2, m: 55 / 64 }
+].map(f => ({ name: f.name + '-' + f.tpi + ' UNC', d: f.d * MM_PER_INCH, p: MM_PER_INCH / f.tpi, s: f.s * MM_PER_INCH, m: f.m * MM_PER_INCH, tpi: f.tpi }));
+
 // ---- State ----
-const state = { unit: 'mm', device: -1, adjust: 1, card: false, mark: null };
+const state = { unit: 'mm', device: -1, adjust: 1, card: false, tool: 'ruler', values: {}, tap: {} };
 
 function pxPerMm() {
   const base = state.device >= 0 ? screenShortCss() / shortSideMm(DEVICES[state.device]) : CSS_PX_PER_MM;
   return base * state.adjust;
 }
 
+// ---- Units ----
+const UNIT_MM = { mm: 1, cm: 10, in: MM_PER_INCH };
+const toUnit = mm => mm / UNIT_MM[state.unit];
+// extra = more decimal places, for small parts such as thread pitches.
+function format(mm, extra) {
+  const x = extra || 0;
+  if (state.unit === 'in') return (mm / MM_PER_INCH).toFixed(3 + x) + ' in';
+  if (state.unit === 'cm') return (mm / 10).toFixed(2 + x) + ' cm';
+  return mm.toFixed(1 + x) + ' mm';
+}
+function formatArea(mm2) {
+  if (state.unit === 'in') return (mm2 / (MM_PER_INCH * MM_PER_INCH)).toFixed(3) + ' sq in';
+  if (state.unit === 'cm') return (mm2 / 100).toFixed(2) + ' sq cm';
+  return mm2.toFixed(1) + ' sq mm';
+}
+const deg = a => a.toFixed(1) + '\u00b0';
+
+// ---- Geometry helpers (all in mm, y downwards) ----
+// Length of a path and, if closed, its area (shoelace formula).
+function pathLength(pts, closed) {
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  if (closed) len += Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
+  return len;
+}
+function pathArea(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const j = (i + 1) % pts.length; a += pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1]; }
+  return Math.abs(a) / 2;
+}
+const polar = (r, t) => [r * Math.cos(t), r * Math.sin(t)];
+const N = 2000; // points along a curve: under 0.01% length error for the sizes allowed
+
+// Each shape returns { pts, closed } in mm around (0, 0), plus optional exact facts.
+const SHAPES = {
+  polygon: { label: 'Regular polygon', params: [['n', 'Sides', 'int', 3, 24, 6], ['R', 'Corner radius', 'len', 1, 300, 25]],
+    make: v => ({ closed: true, pts: Array.from({ length: v.n }, (_, i) => polar(v.R, -Math.PI / 2 + 2 * Math.PI * i / v.n)),
+      facts: 'Side ' + format(2 * v.R * Math.sin(Math.PI / v.n)) + ', inner radius ' + format(v.R * Math.cos(Math.PI / v.n)) +
+        ', each angle ' + deg(180 - 360 / v.n) + '.' }) },
+  rectangle: { label: 'Rectangle', params: [['w', 'Width', 'len', 1, 500, 50], ['h', 'Height', 'len', 1, 500, 30], ['r', 'Corner radius', 'len', 0, 250, 0]],
+    make: v => {
+      const r = Math.min(v.r, v.w / 2, v.h / 2), pts = [];
+      const corners = [[v.w / 2 - r, -v.h / 2 + r, -Math.PI / 2], [v.w / 2 - r, v.h / 2 - r, 0], [-v.w / 2 + r, v.h / 2 - r, Math.PI / 2], [-v.w / 2 + r, -v.h / 2 + r, Math.PI]];
+      for (const [cx, cy, a0] of corners) for (let i = 0; i <= 100; i++) { const p = polar(r, a0 + Math.PI / 2 * i / 100); pts.push([cx + p[0], cy + p[1]]); }
+      return { closed: true, pts, facts: r < v.r ? 'Corner radius limited to ' + format(r) + '.' : '' };
+    } },
+  ellipse: { label: 'Ellipse', params: [['a', 'Half width', 'len', 1, 300, 30], ['b', 'Half height', 'len', 1, 300, 18]],
+    make: v => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [v.a * Math.cos(t), v.b * Math.sin(t)]; }) }) },
+  star: { label: 'Star', params: [['n', 'Points', 'int', 3, 24, 5], ['R', 'Outer radius', 'len', 1, 300, 30], ['r', 'Inner radius', 'len', 0.5, 300, 12]],
+    make: v => ({ closed: true, pts: Array.from({ length: 2 * v.n }, (_, i) => polar(i % 2 ? v.r : v.R, -Math.PI / 2 + Math.PI * i / v.n)) }) },
+  spiral: { label: 'Spiral (Archimedean)', params: [['r0', 'Start radius', 'len', 0, 100, 0], ['gap', 'Gap per turn', 'len', 0.5, 100, 5], ['turns', 'Turns', 'num', 0.5, 50, 5]],
+    make: v => { const n = Math.ceil(v.turns * 400); return { closed: false,
+      pts: Array.from({ length: n + 1 }, (_, i) => { const t = 2 * Math.PI * v.turns * i / n; return polar(v.r0 + v.gap * t / (2 * Math.PI), t); }) }; } },
+  sine: { label: 'Sine wave', params: [['A', 'Amplitude', 'len', 0.5, 200, 10], ['L', 'Wavelength', 'len', 1, 500, 40], ['cycles', 'Cycles', 'num', 0.5, 50, 2]],
+    make: v => { const n = Math.ceil(v.cycles * 400), len = v.L * v.cycles; return { closed: false,
+      pts: Array.from({ length: n + 1 }, (_, i) => { const x = len * i / n; return [x - len / 2, -v.A * Math.sin(2 * Math.PI * x / v.L)]; }) }; } },
+  lissajous: { label: 'Lissajous curve', params: [['A', 'Half width', 'len', 1, 300, 30], ['B', 'Half height', 'len', 1, 300, 20], ['fa', 'Frequency x', 'int', 1, 20, 3], ['fb', 'Frequency y', 'int', 1, 20, 2], ['phase', 'Phase (degrees)', 'num', 0, 360, 90]],
+    make: v => ({ closed: true, crosses: true, pts: Array.from({ length: N * 2 }, (_, i) => { const t = 2 * Math.PI * i / (N * 2);
+      return [v.A * Math.sin(v.fa * t + v.phase * Math.PI / 180), v.B * Math.sin(v.fb * t)]; }) }) },
+  rose: { label: 'Rose curve', params: [['R', 'Radius', 'len', 1, 300, 30], ['n', 'n', 'int', 1, 20, 4], ['d', 'd', 'int', 1, 20, 1]],
+    // Petals overlap when d > 1, so an area is given only for whole-number roses (d = 1):
+    // n petals of total area pi R^2 / 4 when n is odd, 2n petals of pi R^2 / 2 when n is even.
+    // The curve closes after pi d when n and d are both odd, otherwise after 2 pi d; going further retraces it.
+    make: v => { const turn = (v.n * v.d) % 2 ? Math.PI * v.d : 2 * Math.PI * v.d; return { closed: true, crosses: true, pts: Array.from({ length: N * v.d }, (_, i) => {
+      const t = turn * i / (N * v.d); return polar(v.R * Math.cos(v.n / v.d * t), t); }),
+      facts: 'r = R cos(' + v.n + '/' + v.d + ' t).' + (v.d === 1 ? ' Petals ' + (v.n % 2 ? v.n : 2 * v.n) + ', area ' + formatArea(Math.PI * v.R * v.R / (v.n % 2 ? 4 : 2)) + '.' : '') }; } },
+  superellipse: { label: 'Superellipse', params: [['a', 'Half width', 'len', 1, 300, 30], ['b', 'Half height', 'len', 1, 300, 20], ['e', 'Exponent', 'num', 0.5, 20, 4]],
+    make: v => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N, c = Math.cos(t), s = Math.sin(t);
+      return [v.a * Math.sign(c) * Math.pow(Math.abs(c), 2 / v.e), v.b * Math.sign(s) * Math.pow(Math.abs(s), 2 / v.e)]; }),
+      facts: '|x/a|^' + v.e + ' + |y/b|^' + v.e + ' = 1.' }) }
+};
+
+// ---- Tools ----
+// A parameter is [id, label, kind, min, max, default] (lengths in mm) or [id, label, 'choice', options, default]
+// or [id, label, 'bool', default]. params(v) may depend on the current values.
+const FASTENER_PARTS = [['gauge', 'Size gauge (all sizes)'], ['nut', 'Hex nut'], ['bolt', 'Hex bolt head'], ['washer', 'Washer'], ['cap', 'Socket head cap screw'], ['pitch', 'Thread pitch comb']];
+const TOOLS = {
+  ruler: { label: 'Ruler', params: () => [] },
+  square: { label: 'Set square', params: () => [['type', 'Angles', 'choice', [['45', '45-45-90'], ['3060', '30-60-90']], '45'], ['L', 'Long leg', 'len', 10, 400, 60]] },
+  protractor: { label: 'Protractor', params: () => [] },
+  compass: { label: 'Compass (circle)', params: () => [['r', 'Radius', 'len', 0.5, 400, 25], ['grid', '10 mm grid', 'bool', false]] },
+  shapes: { label: 'Shapes and curves',
+    params: v => [['shape', 'Shape', 'choice', Object.keys(SHAPES).map(k => [k, SHAPES[k].label]), 'polygon']]
+      .concat(SHAPES[v.shape || 'polygon'].params.map(p => [v.shape + '.' + p[0]].concat(p.slice(1))), [['grid', '10 mm grid', 'bool', false]]) },
+  fasteners: { label: 'Nuts, bolts and washers',
+    params: v => {
+      const inch = v.system === 'inch', list = inch ? INCH : METRIC;
+      return [['system', 'Sizes', 'choice', [['metric', 'Metric (ISO)'], ['inch', 'Inch (UNC)']], 'metric'],
+        ['part', 'Part', 'choice', FASTENER_PARTS.filter(p => !inch || ['gauge', 'nut', 'pitch'].includes(p[0])), 'gauge'],
+        [inch ? 'isize' : 'msize', 'Size', 'choice', list.map(f => [f.name, f.name]), inch ? '1/4"-20 UNC' : 'M6']];
+    } }
+};
+
+// Current values for a tool, with defaults filled in for any parameter not yet set.
+function values(tool) {
+  const v = state.values[tool] || (state.values[tool] = {});
+  for (let guard = 0; guard < 3; guard++) {   // params can depend on values, so settle twice
+    for (const p of TOOLS[tool].params(v)) if (!(p[0] in v)) v[p[0]] = p[p.length - 1];
+  }
+  return v;
+}
+// Shape values with the shape's own parameter names.
+function shapeValues(v) {
+  const out = {};
+  for (const p of SHAPES[v.shape].params) out[p[0]] = v[v.shape + '.' + p[0]];
+  return out;
+}
+
 // ---- Drawing ----
 const canvas = document.getElementById('ruler');
 const ctx = canvas.getContext('2d');
+let colors = {};
 
 // The card outline lies along the ruler if it fits across the page, otherwise it stands upright.
 function cardSize(k, w) { return CARD_MM[0] * k <= w ? CARD_MM : [CARD_MM[1], CARD_MM[0]]; }
 
+function canvasHeight(k, w) {
+  if (state.tool === 'ruler') {
+    const card = cardSize(k, w);
+    return Math.round(20 * k) + (state.card ? Math.round(card[1] * k) + 12 : 0) + 2;
+  }
+  const v = values(state.tool);
+  const base = Math.max(200, Math.round(window.innerHeight * 0.55));
+  if (state.tool === 'square') return Math.max(base, Math.ceil(v.L * k) + 4);
+  if (state.tool === 'fasteners') {
+    const f = fastener(v);
+    if (v.part === 'gauge') return Math.max(base, Math.ceil(gaugeLayout(k, w, v.system === 'inch' ? INCH : METRIC).height));
+    const topMm = 8 + Math.max(f.s * 2 / Math.sqrt(3), f.d2 || 0, f.dk || 0);
+    const sideMm = 8 + (f.boltK || f.ck || f.m || 0) + Math.min(3 * f.d, 60) + 4;
+    return Math.max(base, Math.ceil(Math.max(topMm, sideMm) * k));
+  }
+  return base;
+}
+
+function text(str, x, y, k, align) {
+  ctx.font = Math.max(10, Math.round(3.2 * k)) + 'px system-ui, sans-serif';
+  ctx.textAlign = align || 'left';
+  ctx.fillText(str, x, y);
+  ctx.textAlign = 'left';
+}
+
+function grid(k, w, h, cx, cy) {
+  ctx.save(); ctx.strokeStyle = colors.grid; ctx.beginPath();
+  for (let x = cx % (10 * k); x <= w; x += 10 * k) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let y = cy % (10 * k); y <= h; y += 10 * k) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  ctx.stroke(); ctx.restore();
+}
+function cross(x, y, size) {
+  ctx.beginPath(); ctx.moveTo(x - size, y); ctx.lineTo(x + size, y); ctx.moveTo(x, y - size); ctx.lineTo(x, y + size); ctx.stroke();
+}
+function poly(pts, k, ox, oy, closed) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, ox + p[0] * k, oy + p[1] * k));
+  if (closed) ctx.closePath();
+  ctx.stroke();
+}
+// A hexagon with the given width across flats, flats at top and bottom.
+const hexagon = s => Array.from({ length: 6 }, (_, i) => polar(s / Math.sqrt(3), i * Math.PI / 3));
+
+// Tick marks along a line from (x0, y0) in direction (dx, dy) (unit vector), with ticks on the side (nx, ny).
+function ticks(k, x0, y0, dx, dy, nx, ny, lengthMm, labels) {
+  ctx.beginPath();
+  const inch = state.unit === 'in', step = inch ? MM_PER_INCH / 16 : 1, count = Math.floor(lengthMm / step + 1e-9);
+  for (let i = 0; i <= count; i++) {
+    const big = inch ? i % 16 === 0 : i % 10 === 0, mid = inch ? i % 8 === 0 : i % 5 === 0, sml = inch ? i % 4 === 0 : false;
+    const len = (big ? 5 : mid ? 3.5 : sml ? 2.8 : inch && i % 2 === 0 ? 2.2 : 2) * k;
+    const x = x0 + dx * i * step * k, y = y0 + dy * i * step * k;
+    ctx.moveTo(x, y); ctx.lineTo(x + nx * len, y + ny * len);
+    if (labels && big && i > 0) {
+      const n = inch ? i / 16 : state.unit === 'cm' ? i / 10 : i;
+      text(String(n), x + nx * 7 * k, y + ny * 7 * k + 1.2 * k, k, 'center');
+    }
+  }
+  ctx.stroke();
+}
+
+function fastener(v) {
+  const list = v.system === 'inch' ? INCH : METRIC;
+  return list.find(x => x.name === (v.system === 'inch' ? v.isize : v.msize)) || list[0];
+}
+// Rows of circles, one per size, wrapping at the page width. Returns the circles and the height used.
+function gaugeLayout(k, w, list) {
+  const gap = 6 * k, circles = [];
+  let x = gap, y = gap, rowH = 0;
+  for (const g of list) {
+    const dpx = g.d * k;
+    if (x + dpx > w - 2 && x > gap) { x = gap; y += rowH + 6 * k; rowH = 0; }
+    circles.push({ x: x + dpx / 2, y: y + dpx / 2, r: dpx / 2, name: g.name.replace(' UNC', '') });
+    x += Math.max(dpx, 10 * k) + gap; rowH = Math.max(rowH, dpx);
+  }
+  return { circles, height: y + rowH + 8 * k };
+}
+
+const DRAW = {
+  ruler(k, w, h) {
+    const rulerH = Math.round(20 * k);
+    ctx.fillStyle = colors.band; ctx.fillRect(0, 0, w, rulerH); ctx.fillStyle = colors.fg;
+    ctx.beginPath();
+    if (state.unit === 'in') {
+      const step = k * MM_PER_INCH / 16;
+      for (let i = 0; i * step <= w; i++) {
+        const x = i * step, len = i % 16 === 0 ? 0.5 : i % 8 === 0 ? 0.38 : i % 4 === 0 ? 0.28 : i % 2 === 0 ? 0.2 : 0.13;
+        ctx.moveTo(x, 0); ctx.lineTo(x, len * rulerH);
+        if (i % 16 === 0 && i > 0) text(String(i / 16), x + 2, 0.5 * rulerH + 0.5 * k, k);
+      }
+    } else {
+      for (let i = 0; i * k <= w; i++) {
+        const x = i * k, len = i % 10 === 0 ? 0.5 : i % 5 === 0 ? 0.35 : 0.22;
+        ctx.moveTo(x, 0); ctx.lineTo(x, len * rulerH);
+        if (i % 10 === 0 && i > 0) text(String(state.unit === 'cm' ? i / 10 : i), x + 2, 0.5 * rulerH + 0.5 * k, k);
+      }
+    }
+    ctx.stroke();
+    text(state.unit === 'in' ? 'inch' : state.unit, 2, 0.85 * rulerH, k);
+    const t = state.tap.ruler;
+    if (t) { ctx.fillStyle = colors.mark; ctx.fillRect(t.x - 1, 0, 2, rulerH); ctx.fillStyle = colors.fg; }
+    if (state.card) { const c = cardSize(k, w); ctx.strokeRect(0.5, rulerH + 8.5, c[0] * k - 1, c[1] * k - 1); }
+    return t ? 'Mark at ' + format(t.x / k) : 'Tap or drag on the ruler to measure.';
+  },
+
+  square(k, w, h, v) {
+    // Right angle at the top-left corner of the page, so both legs lie along real screen edges.
+    const L = v.L, S = v.type === '45' ? L : L * Math.tan(Math.PI / 6);
+    ctx.fillStyle = colors.band;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L * k, 0); ctx.lineTo(0, S * k); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = colors.fg;
+    ticks(k, 0, 0, 1, 0, 0, 1, L, true);
+    ticks(k, 0, 0, 0, 1, 1, 0, S, false);
+    const hyp = Math.hypot(L, S);
+    const fits = L * k <= w + 0.5;
+    return 'Legs ' + format(L) + ' and ' + format(S) + ', long side ' + format(hyp) + '. Angles 90\u00b0, ' +
+      deg(Math.atan2(S, L) * 180 / Math.PI) + ', ' + deg(Math.atan2(L, S) * 180 / Math.PI) + '.' + (fits ? '' : ' The long leg is wider than the screen; turn the device or make it shorter.');
+  },
+
+  protractor(k, w, h) {
+    const cx = w / 2, cy = h - 6, R = Math.min(w / 2 - 4, h - 12);
+    ctx.beginPath(); ctx.arc(cx, cy, R, Math.PI, 0); ctx.lineTo(cx - R, cy); ctx.stroke();
+    ctx.beginPath();
+    for (let a = 0; a <= 180; a++) {
+      const len = a % 10 === 0 ? 0.1 : a % 5 === 0 ? 0.07 : 0.04;
+      const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180);
+      ctx.moveTo(cx + R * c, cy - R * s); ctx.lineTo(cx + R * (1 - len) * c, cy - R * (1 - len) * s);
+      // Numbers every 10 degrees on a large protractor, every 30 on a small one, both ways round.
+      const every = R > 45 * k ? 10 : 30;
+      if (a % every === 0) {
+        text(String(a), cx + R * 0.82 * c, cy - R * 0.82 * s + 1.2 * k, k * 0.8, 'center');
+        if (a !== 90) text(String(180 - a), cx + R * 0.66 * c, cy - R * 0.66 * s + 1.2 * k, k * 0.65, 'center');
+      }
+    }
+    ctx.stroke();
+    cross(cx, cy, 3 * k);
+    const t = state.tap.protractor;
+    if (!t) return 'Put the centre mark on the corner, then tap to set the arm.';
+    const a = Math.max(0, Math.min(180, Math.atan2(cy - t.y, t.x - cx) * 180 / Math.PI));
+    ctx.strokeStyle = colors.mark; ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + R * Math.cos(a * Math.PI / 180), cy - R * Math.sin(a * Math.PI / 180)); ctx.stroke(); ctx.strokeStyle = colors.fg;
+    return 'Angle ' + deg(a) + ' from the right, ' + deg(180 - a) + ' from the left. Radius ' + format(R / k) + '.';
+  },
+
+  compass(k, w, h, v) {
+    const t = state.tap.compass || { x: w / 2, y: h / 2 };
+    if (v.grid) grid(k, w, h, t.x, t.y);
+    ctx.beginPath(); ctx.arc(t.x, t.y, v.r * k, 0, 2 * Math.PI); ctx.stroke();
+    cross(t.x, t.y, 2 * k);
+    ctx.setLineDash([2 * k, 2 * k]); ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(t.x + v.r * k, t.y); ctx.stroke(); ctx.setLineDash([]);
+    return 'Radius ' + format(v.r) + ', diameter ' + format(2 * v.r) + ', circumference ' + format(2 * Math.PI * v.r) +
+      ', area ' + formatArea(Math.PI * v.r * v.r) + '. Tap to move the centre.';
+  },
+
+  shapes(k, w, h, v) {
+    const t = state.tap.shapes || { x: w / 2, y: h / 2 };
+    if (v.grid) grid(k, w, h, t.x, t.y);
+    const s = SHAPES[v.shape].make(shapeValues(v));
+    poly(s.pts, k, t.x, t.y, s.closed);
+    cross(t.x, t.y, 1.5 * k);
+    // The shoelace area is only right for shapes that don't cross themselves.
+    const len = pathLength(s.pts, s.closed);
+    return [(s.closed && !s.crosses ? 'Perimeter ' + format(len) + ', area ' + formatArea(pathArea(s.pts)) : 'Length ' + format(len)) + '.',
+      s.facts, 'Tap to move it.'].filter(Boolean).join(' ');
+  },
+
+  fasteners(k, w, h, v) {
+    const inch = v.system === 'inch', list = inch ? INCH : METRIC, f = fastener(v);
+    const pitchText = inch ? f.tpi + ' threads per inch (pitch ' + format(f.p, 1) + ')' : 'pitch ' + format(f.p, 1);
+    const gap = 6 * k;
+    if (v.part === 'gauge') {
+      // A circle of each thread's outside diameter; lay a bolt end on them to find its size.
+      for (const c of gaugeLayout(k, w, list).circles) {
+        ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 2 * Math.PI); ctx.stroke();
+        text(c.name, c.x, c.y + c.r + 4 * k, k, 'center');
+      }
+      return 'Circles at each thread\'s outside diameter. Lay a bolt end on them to find its size.';
+    }
+    if (v.part === 'pitch') {
+      // A comb of 60-degree thread teeth along the top edge, as on a thread pitch gauge.
+      const p = f.p * k, depth = f.p * Math.sqrt(3) / 2 * k, base = 8 * k + depth;
+      ctx.fillStyle = colors.band; ctx.beginPath(); ctx.moveTo(0, base);
+      for (let x = 0; x <= w + p; x += p) { ctx.lineTo(x, base); ctx.lineTo(x + p / 2, base - depth); }
+      ctx.lineTo(w, base + 12 * k); ctx.lineTo(0, base + 12 * k); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = colors.fg;
+      text(f.name + ': ' + pitchText, 2 * k, base + 8 * k, k);
+      return 'Hold the bolt\'s thread against the teeth: if they mesh along the whole length, the pitch matches. ' + f.name + ': ' + pitchText + '.';
+    }
+    // Top view on the left, side view on the right.
+    const top = { x: gap + Math.max(f.s / Math.sqrt(3) * 2, f.d2 || 0, f.dk || 0) * k / 2, y: gap + Math.max(f.s, f.d2 || 0, f.dk || 0) * k / 2 + 2 * k };
+    const side = { x: top.x * 2 + gap, y: gap + 2 * k };
+    let facts = '';
+    if (v.part === 'nut') {
+      poly(hexagon(f.s), k, top.x, top.y, true);
+      ctx.beginPath(); ctx.arc(top.x, top.y, f.d / 2 * k, 0, 2 * Math.PI); ctx.stroke();
+      ctx.setLineDash([1.5 * k, 1.5 * k]); ctx.beginPath(); ctx.arc(top.x, top.y, (f.d - 1.0825 * f.p) / 2 * k, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeRect(side.x, side.y, f.s * 2 / Math.sqrt(3) * k, f.m * k);
+      facts = 'Hex nut ' + f.name + ': across flats ' + format(f.s, 1) + ', across corners ' + format(f.s * 2 / Math.sqrt(3), 1) + ', height ' + format(f.m, 1) + ', ' + pitchText + '.';
+    } else if (v.part === 'bolt') {
+      poly(hexagon(f.s), k, top.x, top.y, true);
+      const e = f.s * 2 / Math.sqrt(3);
+      ctx.strokeRect(side.x, side.y, e * k, f.boltK * k);
+      ctx.strokeRect(side.x + (e - f.d) / 2 * k, side.y + f.boltK * k, f.d * k, Math.min(3 * f.d, 60) * k);
+      facts = 'Hex bolt head ' + f.name + ': across flats ' + format(f.s, 1) + ', head height ' + format(f.boltK, 1) + ', shank ' + format(f.d, 1) + ', ' + pitchText + '.';
+    } else if (v.part === 'washer') {
+      for (const d of [f.d2, f.d1]) { ctx.beginPath(); ctx.arc(top.x, top.y, d / 2 * k, 0, 2 * Math.PI); ctx.stroke(); }
+      ctx.strokeRect(side.x, side.y, f.d2 * k, f.h * k);
+      facts = 'Washer for ' + f.name + ': outside ' + format(f.d2, 1) + ', hole ' + format(f.d1, 1) + ', thickness ' + format(f.h, 1) + '.';
+    } else if (v.part === 'cap') {
+      ctx.beginPath(); ctx.arc(top.x, top.y, f.dk / 2 * k, 0, 2 * Math.PI); ctx.stroke();
+      poly(hexagon(f.key), k, top.x, top.y, true);
+      ctx.strokeRect(side.x, side.y, f.dk * k, f.ck * k);
+      ctx.strokeRect(side.x + (f.dk - f.d) / 2 * k, side.y + f.ck * k, f.d * k, Math.min(3 * f.d, 60) * k);
+      facts = 'Socket head cap screw ' + f.name + ': head ' + format(f.dk, 1) + ' across, ' + format(f.ck, 1) + ' high, hex key ' + format(f.key, 1) + ', ' + pitchText + '.';
+    }
+    text('top', top.x, gap + 1 * k, k * 0.8, 'center');
+    text('side', side.x, side.y - 1 * k, k * 0.8);
+    return facts;
+  }
+};
+
 function draw() {
   const k = pxPerMm();
   const w = document.documentElement.clientWidth;
-  const rulerH = Math.round(20 * k);
-  const card = cardSize(k, w);
-  const h = rulerH + (state.card ? Math.round(card[1] * k) + 12 : 0) + 2;
+  const h = canvasHeight(k, w);
   const r = window.devicePixelRatio || 1;
   canvas.style.height = h + 'px';
   canvas.width = Math.round(w * r);
   canvas.height = Math.round(h * r);
   ctx.setTransform(r, 0, 0, r, 0, 0);
   const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const fg = dark ? '#eee' : '#111';
-  ctx.fillStyle = dark ? '#222' : '#f6e7a8';
-  ctx.fillRect(0, 0, w, rulerH);
-  ctx.strokeStyle = fg; ctx.fillStyle = fg; ctx.lineWidth = 1 / r;
-  ctx.font = Math.round(4 * k) + 'px system-ui, sans-serif';
-  ctx.textBaseline = 'top';
-  ctx.beginPath();
-  if (state.unit === 'in') {
-    const step = k * MM_PER_INCH / 16;              // sixteenths of an inch
-    for (let i = 0; i * step <= w; i++) {
-      const x = i * step;
-      const len = i % 16 === 0 ? 0.5 : i % 8 === 0 ? 0.38 : i % 4 === 0 ? 0.28 : i % 2 === 0 ? 0.2 : 0.13;
-      ctx.moveTo(x, 0); ctx.lineTo(x, len * rulerH);
-      if (i % 16 === 0 && i > 0) ctx.fillText(String(i / 16), x + 2, 0.5 * rulerH - 4 * k);
-    }
-  } else {
-    for (let i = 0; i * k <= w; i++) {             // millimetres
-      const x = i * k;
-      const len = i % 10 === 0 ? 0.5 : i % 5 === 0 ? 0.35 : 0.22;
-      ctx.moveTo(x, 0); ctx.lineTo(x, len * rulerH);
-      if (i % 10 === 0 && i > 0) ctx.fillText(String(state.unit === 'cm' ? i / 10 : i), x + 2, 0.5 * rulerH - 4 * k);
-    }
-  }
-  ctx.stroke();
-  ctx.fillText(state.unit === 'in' ? 'inch' : state.unit, 2, 0.75 * rulerH);
-  if (state.mark !== null) {
-    ctx.fillStyle = '#d00000';
-    ctx.fillRect(state.mark - 1, 0, 2, rulerH);
-  }
-  if (state.card) {
-    ctx.strokeStyle = fg; ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, rulerH + 8.5, card[0] * k - 1, card[1] * k - 1);
-  }
+  colors = dark ? { fg: '#eee', band: '#222', grid: '#333', mark: '#ff5050' } : { fg: '#111', band: '#f6e7a8', grid: '#ddd', mark: '#d00000' };
+  ctx.strokeStyle = colors.fg; ctx.fillStyle = colors.fg; ctx.lineWidth = 1; ctx.textBaseline = 'alphabetic';
+  return DRAW[state.tool](k, w, h, values(state.tool));
 }
 
-function format(mm) {
-  if (state.unit === 'in') return (mm / MM_PER_INCH).toFixed(3) + ' in';
-  if (state.unit === 'cm') return (mm / 10).toFixed(2) + ' cm';
-  return mm.toFixed(1) + ' mm';
-}
-
-function updateText() {
-  const reading = document.getElementById('reading');
-  reading.textContent = state.mark === null ? 'Tap or drag on the ruler to measure.' : 'Mark at ' + format(state.mark / pxPerMm());
+function updateText(reading) {
+  document.getElementById('reading').textContent = reading;
   document.getElementById('adjustText').textContent = (state.adjust * 100).toFixed(1) + '%';
   const w = document.documentElement.clientWidth;
   const d = state.device >= 0 ? DEVICES[state.device] : null;
+  document.getElementById('scaleSummary').textContent = (d ? d.name : 'not calibrated') + (state.adjust !== 1 ? ', ' + (state.adjust * 100).toFixed(1) + '%' : '');
   document.getElementById('details').textContent =
     'Scale: ' + pxPerMm().toFixed(3) + ' CSS pixels per mm. Visible width: ' + format(w / pxPerMm()) + '.' +
     (d ? ' Screen data: ' + d.px[0] + ' x ' + d.px[1] + ' pixels at ' + d.ppi + ' ppi, short side ' + shortSideMm(d).toFixed(2) + ' mm.'
        : ' No device chosen: using the nominal CSS size (96 pixels per inch), which is not true size on most screens.');
   // Warnings: things that make the scale wrong.
   const msgs = [];
+  if (!d) msgs.push('Not calibrated: open "Screen scale" below and choose your device.');
   if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.01) msgs.push('The page is pinch-zoomed. Zoom out fully.');
   const across = window.innerWidth > window.innerHeight ? screenLongCss() : screenShortCss();
-  if (state.device >= 0 && Math.abs(w - across) / across > 0.03) {
-    msgs.push('The page is not as wide as the screen (' + w + ' of ' + across + ' pixels). Browser zoom or split view can make the ruler wrong: set zoom to 100% or check with a card.');
+  if (d && Math.abs(w - across) / across > 0.03) {
+    msgs.push('The page is not as wide as the screen (' + w + ' of ' + across + ' pixels). Browser zoom or split view can make the drawing wrong: set zoom to 100% or check with a card.');
   }
   document.getElementById('warn').textContent = msgs.join(' ');
 }
 
-function render() { draw(); updateText(); }
+function render() { updateText(draw()); }
+
+// ---- Parameter inputs ----
+const paramsBox = document.getElementById('params');
+function buildParams() {
+  paramsBox.replaceChildren();
+  const v = values(state.tool);
+  for (const p of TOOLS[state.tool].params(v)) {
+    const [id, label, kind] = p;
+    const lab = document.createElement('label');
+    lab.append(label + (kind === 'len' ? ' (' + (state.unit === 'in' ? 'inch' : state.unit) + ')' : '') + ' ');
+    let el;
+    if (kind === 'choice') {
+      el = document.createElement('select');
+      for (const [val, txt] of p[3]) { const o = document.createElement('option'); o.value = val; o.textContent = txt; el.appendChild(o); }
+      el.value = v[id];
+      el.addEventListener('change', () => {
+        if (p[3].some(o => o[0] === el.value)) v[id] = el.value; else el.value = v[id];
+        buildParams(); render();
+      });
+    } else if (kind === 'bool') {
+      el = document.createElement('input'); el.type = 'checkbox'; el.checked = v[id];
+      el.addEventListener('change', () => { v[id] = el.checked; render(); });
+      lab.prepend(el); paramsBox.appendChild(lab); continue;
+    } else {
+      // Numbers: lengths are typed in the chosen unit and kept in mm. Out-of-range values are
+      // clamped; text that isn't a number is ignored and the last good value stays.
+      el = document.createElement('input');
+      el.type = 'number'; el.inputMode = 'decimal'; el.step = 'any'; el.autocomplete = 'off'; el.spellcheck = false;
+      const [min, max] = [p[3], p[4]];
+      const show = () => { el.value = String(kind === 'len' ? +toUnit(v[id]).toFixed(4) : v[id]); };
+      show();
+      el.min = String(kind === 'len' ? +toUnit(min).toFixed(4) : min);
+      el.max = String(kind === 'len' ? +toUnit(max).toFixed(4) : max);
+      el.addEventListener('input', () => {
+        if (el.value.trim() === '') return;
+        let n = Number(el.value);
+        if (!Number.isFinite(n)) return;
+        if (kind === 'len') n *= UNIT_MM[state.unit];
+        if (kind === 'int') n = Math.round(n);
+        v[id] = Math.min(max, Math.max(min, n));
+        render();
+      });
+      el.addEventListener('change', show);
+    }
+    lab.appendChild(el);
+    paramsBox.appendChild(lab);
+  }
+}
 
 // ---- Controls ----
+const toolSelect = document.getElementById('tool');
+for (const id of Object.keys(TOOLS)) { const o = document.createElement('option'); o.value = id; o.textContent = TOOLS[id].label; toolSelect.appendChild(o); }
+toolSelect.addEventListener('change', () => {
+  state.tool = TOOLS[toolSelect.value] ? toolSelect.value : 'ruler';
+  toolSelect.value = state.tool;
+  buildParams(); render();
+});
+
 const select = document.getElementById('model');
 function fillSelect(candidates) {
   select.replaceChildren();
@@ -301,8 +695,8 @@ select.addEventListener('change', () => {
   render();
 });
 document.querySelectorAll('input[name=unit]').forEach(el => el.addEventListener('change', () => {
-  if (['mm', 'cm', 'in'].includes(el.value)) state.unit = el.value;
-  render();
+  if (UNIT_MM[el.value]) state.unit = el.value;
+  buildParams(); render();
 }));
 const adjust = document.getElementById('adjust');
 adjust.addEventListener('input', () => {
@@ -311,15 +705,19 @@ adjust.addEventListener('input', () => {
   render();
 });
 document.getElementById('reset').addEventListener('click', () => { adjust.value = '100'; state.adjust = 1; render(); });
-document.getElementById('card').addEventListener('change', e => { state.card = e.target.checked; render(); });
+document.getElementById('card').addEventListener('change', e => {
+  state.card = e.target.checked;
+  if (state.card) { state.tool = 'ruler'; toolSelect.value = 'ruler'; buildParams(); }
+  render();
+});
 
-function markAt(ev) {
+function tapAt(ev) {
   const rect = canvas.getBoundingClientRect();
-  state.mark = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
-  draw(); updateText();
+  state.tap[state.tool] = { x: Math.max(0, Math.min(rect.width, ev.clientX - rect.left)), y: Math.max(0, Math.min(rect.height, ev.clientY - rect.top)) };
+  render();
 }
-canvas.addEventListener('pointerdown', ev => { canvas.setPointerCapture(ev.pointerId); markAt(ev); });
-canvas.addEventListener('pointermove', ev => { if (ev.buttons) markAt(ev); });
+canvas.addEventListener('pointerdown', ev => { canvas.setPointerCapture(ev.pointerId); tapAt(ev); });
+canvas.addEventListener('pointermove', ev => { if (ev.buttons) tapAt(ev); });
 window.addEventListener('resize', render);
 
 (async function start() {
@@ -335,6 +733,8 @@ window.addEventListener('resize', render);
     status.textContent = 'Could not detect the device from ' + found.how + '. Choose it above, or use the fine adjustment with a real ruler.';
   }
   fillSelect(list.length > 1 && state.device < 0 ? list : []);
+  if (state.device < 0) document.getElementById('scale').open = true;
+  buildParams();
   render();
 })();
 </script>

@@ -5,3 +5,5 @@
 - **Playwright's `setViewportSize` also changes `screen.width` in Chromium**, so a "page narrower than the screen" test must set `viewport` and `screen` separately when the context is created. **(general)**
 - **Playwright's touch emulation reports `maxTouchPoints` = 1**, while an iPad reports 5; tests that detect iPads must set it. **(general)**
 - **WebKit rounds pointer positions to whole CSS pixels**, while Chromium keeps fractions; tests that tap a computed position should tap a whole pixel. **(general)**
+- **Test curves against an independent formula, not against the code's own result.** The rose curve r = R cos(n t) closes after pi when n is odd, so drawing it over 2 pi traced it twice and doubled its length; only the comparison with an exact length caught it. **(general)**
+- **Plausibility ranges in data tests need checking against the standard itself.** ISO 4032's M5 nut is 0.94 d high while the others are about 0.8 d, so a "0.75 to 0.9 d" rule was wrong, not the data.

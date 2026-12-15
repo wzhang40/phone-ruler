@@ -1,6 +1,17 @@
 # Phone Ruler
 
-A ruler at true physical size along the width of the screen (parallel to the address bar) on iPhone, iPad and Google Pixel devices. One self-contained HTML file: no downloads, no storage, no network.
+A ruler and drawing tools at true physical size on iPhone, iPad and Google Pixel screens. One self-contained HTML file: no downloads, no storage, no network.
+
+## Tools
+
+All tools share the screen scale (below) and the unit (mm, cm or inch).
+
+- **Ruler:** along the width of the screen (parallel to the address bar), from the left edge. Tap to read a distance.
+- **Set square:** a 45-45-90 or 30-60-90 triangle with its right angle in the top-left corner, so both legs lie along the real screen edges, with ticks on both legs. Long leg 10 to 400 mm.
+- **Protractor:** a half circle with a mark every degree, as large as the page allows. Put the centre mark on a corner and tap to set the arm; it reads the angle both ways round.
+- **Compass:** a circle of a typed radius (0.5 to 400 mm) with its diameter, circumference and area. Tap to move the centre. Optional 10 mm grid.
+- **Shapes and curves:** regular polygon, rectangle with rounded corners, ellipse, star, Archimedean spiral, sine wave, Lissajous curve, rose curve and superellipse, with typed sizes. Each shows its length (or perimeter and area, for shapes that don't cross themselves). Tap to move it. Optional 10 mm grid.
+- **Nuts, bolts and washers:** metric sizes M1.6 to M36 (hex nuts, hex bolt heads, washers, socket head cap screws, top and side views) and inch UNC sizes 1/4" to 1" (hex nuts), plus a size gauge (a circle per thread diameter, to identify a bolt by its end) and a thread pitch comb.
 
 **Live page:** https://wzhang40.github.io/phone-ruler/
 
@@ -8,8 +19,8 @@ A ruler at true physical size along the width of the screen (parallel to the add
 
 1. Open the page. It tries to recognise the device and says how it decided.
 2. If it can't tell, or guesses wrong, choose your device from the list.
-3. Choose mm, cm or inch. Tap or drag on the ruler to read a distance from the left edge of the screen.
-4. Check the scale once: tick the bank card box and lay a real bank card (85.60 x 53.98 mm, ISO/IEC 7810 ID-1) on the outline, or hold a real ruler against the screen. If it is off, use the fine adjustment.
+3. Choose a tool and mm, cm or inch.
+4. Check the scale once: open "Screen scale", tick the bank card box and lay a real bank card (85.60 x 53.98 mm, ISO/IEC 7810 ID-1) on the outline, or hold a real ruler against the screen. If it is off, use the fine adjustment.
 
 ## How it works, in one paragraph
 
@@ -26,7 +37,10 @@ Browsers don't say how big a pixel is. But each device's spec sheet gives its pa
 - **Only the devices below.** They are the models that run iOS 27, iPadOS 27 and Android 17 as of December 2026. Other devices work only by fine adjustment against a real ruler.
 - **Browser zoom must be 100%, and no pinch zoom.** The page warns when the page is pinch-zoomed or narrower than the screen (browser zoom, split view, Stage Manager), but it can't always tell zoom from a narrow window.
 - **Accuracy:** the spec sheets round pixels per inch to a whole number, so the panel width is known to about 0.1%; `screen.width` is a whole number of CSS pixels, which on Android adds up to about 0.3%. Over 60 mm that is under 0.3 mm. These are expected values, not measurements; see "What has been checked".
-- **Fine adjustment:** 90% to 110%. It is not saved; it resets when the page is reloaded.
+- **Fine adjustment:** 90% to 110%. It is not saved; it resets when the page is reloaded. Tool settings are not saved either.
+- **Drawings are limited by the screen.** A shape larger than the page is cut off; a set square longer than the screen is wider than the page (the page says so).
+- **Fastener sizes are nominal** (the basic or maximum size in the standard), not measured parts. Real parts vary within the standard's tolerances, usually by less than 0.5 mm, and other standards (such as DIN 934 nuts, with 17 mm across flats for M10 where ISO 4032 has 16 mm) differ.
+- **Curve lengths and areas are computed from 2,000 or more points along the curve,** and checked against exact formulas in the tests (to 0.01% or better).
 - **Rounded corners and camera cut-outs** may hide the first millimetres at the edge. The 0 mark is at the left edge of the screen.
 
 ## Device data
@@ -87,6 +101,42 @@ The width in the last column is the panel's short side, `pixels / ppi x 25.4`. S
 | Pixel 11 Pro Fold (inner screen) | 2076 x 2152 | 372 | 141.75 |
 | Pixel Tablet | 1600 x 2560 | 276 | 147.25 |
 
+## Fastener data
+
+Metric, preferred sizes, in mm: coarse pitch (ISO 261), hex nut width across flats s and height m (ISO 4032), hex bolt head height k (ISO 4014 / ISO 4017; s as for the nut), plain washer hole d1, outside d2 and thickness h (ISO 7089), socket head cap screw head diameter dk, head height k and hex key s (ISO 4762). Values were taken from published tables of these standards (wermac.org, amesweb.info, engineersedge.com) and checked against each other where two sources gave the same column.
+
+| Size | Pitch | Nut s | Nut m | Bolt head k | Washer d1 | Washer d2 | Washer h | Cap dk | Cap k | Hex key |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| M1.6 | 0.35 | 3.2 | 1.3 | 1.1 | 1.7 | 4 | 0.3 | 3 | 1.6 | 1.5 |
+| M2 | 0.4 | 4 | 1.6 | 1.4 | 2.2 | 5 | 0.3 | 3.8 | 2 | 1.5 |
+| M2.5 | 0.45 | 5 | 2 | 1.7 | 2.7 | 6 | 0.5 | 4.5 | 2.5 | 2 |
+| M3 | 0.5 | 5.5 | 2.4 | 2 | 3.2 | 7 | 0.5 | 5.5 | 3 | 2.5 |
+| M4 | 0.7 | 7 | 3.2 | 2.8 | 4.3 | 9 | 0.8 | 7 | 4 | 3 |
+| M5 | 0.8 | 8 | 4.7 | 3.5 | 5.3 | 10 | 1 | 8.5 | 5 | 4 |
+| M6 | 1 | 10 | 5.2 | 4 | 6.4 | 12 | 1.6 | 10 | 6 | 5 |
+| M8 | 1.25 | 13 | 6.8 | 5.3 | 8.4 | 16 | 1.6 | 13 | 8 | 6 |
+| M10 | 1.5 | 16 | 8.4 | 6.4 | 10.5 | 20 | 2 | 16 | 10 | 8 |
+| M12 | 1.75 | 18 | 10.8 | 7.5 | 13 | 24 | 2.5 | 18 | 12 | 10 |
+| M16 | 2 | 24 | 14.8 | 10 | 17 | 30 | 3 | 24 | 16 | 14 |
+| M20 | 2.5 | 30 | 18 | 12.5 | 21 | 37 | 3 | 30 | 20 | 17 |
+| M24 | 3 | 36 | 21.5 | 15 | 25 | 44 | 4 | 36 | 24 | 19 |
+| M30 | 3.5 | 46 | 25.6 | 18.7 | 31 | 56 | 4 | 45 | 30 | 22 |
+| M36 | 4 | 55 | 31 | 22.5 | 37 | 66 | 5 | 54 | 36 | 27 |
+Inch, UNC threads per inch (ASME B1.1) and finished hex nuts (ASME B18.2.2), basic sizes in inches:
+
+| Size | Threads per inch | Nut across flats | Nut thickness |
+| --- | --- | --- | --- |
+| 1/4 | 20 | 7/16 | 7/32 |
+| 5/16 | 18 | 1/2 | 17/64 |
+| 3/8 | 16 | 9/16 | 21/64 |
+| 7/16 | 14 | 11/16 | 3/8 |
+| 1/2 | 13 | 3/4 | 7/16 |
+| 9/16 | 12 | 7/8 | 31/64 |
+| 5/8 | 11 | 15/16 | 35/64 |
+| 3/4 | 10 | 1 1/8 | 41/64 |
+| 7/8 | 9 | 1 5/16 | 3/4 |
+| 1 | 8 | 1 1/2 | 55/64 |
+
 ## What has been checked
 
 | Claim | How it is known |
@@ -96,6 +146,11 @@ The width in the last column is the panel's short side, `pixels / ppi x 25.4`. S
 | Each iPhone and iPad screen size is recognised, or offered as a choice when shared | Tested automatically in simulated screens: `npm run test:browser` (Chromium, WebKit, Firefox where it can simulate) |
 | Each Pixel is recognised by its model name, foldables by shape | Tested automatically in Chromium with simulated Client Hints |
 | Readings in mm, cm and inch; fine adjustment limits; zoom warning | Tested automatically |
+| Every tool, shape, fastener part and size draws without errors, in mm and inch | Tested automatically |
+| Number fields convert units, clamp to their limits and ignore bad input | Tested automatically |
+| Protractor angles and compass centre follow taps | Tested automatically |
+| Shape perimeters and areas match exact formulas (polygon, rounded rectangle, ellipse, star, superellipse, rose, spiral) | Tested automatically |
+| Fastener data is self-consistent (nut wider than thread, washer hole larger than thread, and so on) and matches the tables above | Tested automatically; values copied from published tables, not from the standards' own text |
 | The ruler matches a real ruler on a real device | **Not yet checked by hand.** Expected from the data; please report results |
 
 ## How to edit and test

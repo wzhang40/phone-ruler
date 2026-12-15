@@ -45,13 +45,24 @@ The ruler is a `<canvas>` as wide as the page and 20 mm tall. It is drawn at the
 
 The bank card outline is 85.60 x 53.98 mm (ISO/IEC 7810 ID-1). It lies along the ruler when it fits across the page, otherwise upright.
 
-## 5. How to verify it yourself
+## 5. The other tools
+
+Every tool draws in millimetres and multiplies by the same scale `k` (CSS pixels per mm) as the ruler. The tools are in `TOOLS` (their settings) and `DRAW` (their drawing), one entry each.
+
+- **Settings** are described as lists such as `['r', 'Radius', 'len', 0.5, 400, 25]`: name, label, kind, minimum, maximum, default. Lengths are kept in mm and shown in the chosen unit. A typed value outside the limits is clamped; text that is not a number is ignored, so the last good value stays.
+- **Set square:** the right angle is at the top-left corner of the page. For 30-60-90 the short leg is `L x tan 30 degrees`.
+- **Protractor:** the centre is at the bottom middle. A tap at (x, y) gives the angle `atan2(cy - y, x - cx)`, limited to 0..180 degrees.
+- **Shapes and curves** (`SHAPES`): each `make` returns points in mm around (0, 0). Length is the sum of the straight pieces between points; area uses the shoelace formula (half the sum of `x1 y2 - x2 y1`), which is only right for curves that don't cross themselves, so the Lissajous and rose curves show length only. The tests compare the results with exact formulas: for example an ellipse's perimeter with Ramanujan's approximation (good to better than 1 part in a million for these sizes) and a spiral's length with its integral.
+- **Fasteners** (`METRIC`, `INCH`): sizes from the standards listed in the README. A nut's corners are `s x 2 / sqrt 3` across. The dashed circle in the nut is the thread's minor diameter, `d - 1.0825 p` (ISO 724). The pitch comb draws 60-degree teeth `p` apart, `p x sqrt 3 / 2` deep.
+
+## 6. How to verify it yourself
 
 1. Lay a real ruler or a bank card on the screen. The marks should line up to within about 0.3 mm over the width of a phone.
 2. Read the "Screen data" line and compare the pixels and ppi with your device's spec page.
 3. Run the tests (see README). `tests/page.test.mjs` cross-checks each row's pixels, ppi and stated diagonal.
 
-## 6. How to change it
+## 7. How to change it
 
 - **Add a device:** add an entry to `DEVICES` with `px` (short, long), `ppi`, `diag` and either `pt` and `dpr` (Apple) or `model` (exactly as Chrome reports it, for Android). Add the README row. Run the tests.
+- **Add a shape:** add an entry to `SHAPES` with a label, its settings and a `make` function; add a test that compares its length or area with a formula.
 - **Change the look:** edit the `<style>` block, then run `node tests/page-check.mjs index.html --fix-fingerprints` so the security policy allows the new style.

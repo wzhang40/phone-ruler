@@ -22,3 +22,19 @@
 - **Context:** The request was "all models currently running the latest OS".
 - **Decision:** iOS 27 iPhones (iPhone 11 and SE 2nd generation onwards, including iPhone Duo), iPadOS 27 iPads (iPad 9th generation, mini 6th generation, Air 4th generation, Pro 11-inch 2nd generation and Pro 12.9-inch 4th generation onwards), Android 17 Pixels (Pixel 6 onwards, Fold and Tablet, plus the Pixel 11 series).
 - **Trade-offs:** The list goes out of date each year; adding a device is one row plus its README line.
+
+## D5. Drawing tools in the same page (2026-12-15)
+- **Context:** Z asked for set squares, a compass, a protractor, parametric shapes and curves, and fastener sizes, using the same screen scale.
+- **Options:** one page per tool (each copying the device table and detection); one page with a tool picker.
+- **Decision:** one page with a tool picker; each tool is an entry in `TOOLS` and `DRAW`.
+- **Trade-offs:** one larger file (about 700 lines) instead of six copies of the device table that would drift apart. The ruler stays the first tool, so the existing link keeps working.
+
+## D6. Fastener scope: preferred metric sizes and common inch nuts (2026-12-15)
+- **Context:** "nuts, bolts, washers etc." covers thousands of standards.
+- **Decision:** ISO preferred sizes M1.6 to M36 for hex nuts (ISO 4032), hex bolt heads (ISO 4014/4017), washers (ISO 7089) and socket head cap screws (ISO 4762); UNC 1/4" to 1" with finished hex nuts (ASME B18.2.2); a diameter gauge and a pitch comb. Nominal values only.
+- **Trade-offs:** DIN sizes (such as 17 mm across flats for M10), fine threads, imperial bolts and washers are left out to keep the table checkable; they are one table row each to add.
+
+## D7. Lengths and areas from sampled points (2026-12-15)
+- **Context:** Most curves have no simple exact perimeter (ellipse, superellipse, Lissajous).
+- **Decision:** sample 2,000 or more points, sum the straight pieces and use the shoelace area; show only length for curves that cross themselves. Tests compare with exact formulas where they exist.
+- **Trade-offs:** an error under 0.01%, far below the screen's own accuracy, for code a reader can follow.

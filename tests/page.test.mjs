@@ -77,3 +77,41 @@ test('the tutorial quotes the scale formula exactly as the page has it', () => {
     assert.ok(tutorial.includes(l), 'tutorial: ' + l);
   }
 });
+
+// ---- Fasteners ----
+const METRIC = vm.runInNewContext(/const METRIC = (\[[\s\S]*?\n\]);/.exec(html)[1]);
+const INCH_RAW = vm.runInNewContext(/const INCH = (\[[\s\S]*?\n\])\.map/.exec(html)[1]);
+
+test('metric fastener data is self-consistent', () => {
+  let last = 0;
+  for (const f of METRIC) {
+    assert.equal(f.name, 'M' + f.d, f.name);
+    assert.ok(f.d > last, f.name + ' sizes ascend'); last = f.d;
+    assert.ok(f.p > 0 && f.p < f.d / 4, f.name + ' pitch');
+    assert.ok(f.s > 1.4 * f.d && f.s < 2.1 * f.d, f.name + ' nut across flats');
+    assert.ok(f.m > 0.75 * f.d && f.m < 0.95 * f.d, f.name + " nut height (M5 is 0.94 d in ISO 4032)");
+    assert.ok(f.boltK > 0.6 * f.d && f.boltK <= 0.7 * f.d, f.name + ' bolt head height');
+    assert.ok(f.d1 > f.d && f.d1 < f.d + 1.2 && f.d2 > 1.8 * f.d && f.h > 0, f.name + ' washer');
+    assert.ok(f.dk >= 1.5 * f.d && f.ck === f.d && f.key < f.dk / 1.5, f.name + ' cap screw');
+  }
+});
+
+test('inch fastener data is self-consistent', () => {
+  for (const f of INCH_RAW) {
+    assert.ok(f.s > 1.4 * f.d && f.s < 1.8 * f.d && f.m > 0.8 * f.d && f.m < 0.9 * f.d, f.name);
+    assert.ok(f.tpi >= 8 && f.tpi <= 20, f.name);
+  }
+});
+
+test('the README fastener tables match the page', () => {
+  for (const f of METRIC) {
+    const row = '| ' + [f.name, f.p, f.s, f.m, f.boltK, f.d1, f.d2, f.h, f.dk, f.ck, f.key].join(' | ') + ' |';
+    assert.ok(readme.includes(row), 'README is missing: ' + row);
+  }
+  const frac = x => { for (let den = 1; den <= 64; den *= 2) { const n = Math.round(x * den); if (Math.abs(n / den - x) < 1e-9) {
+    const w = Math.floor(n / den), r = n % den; return r === 0 ? String(w) : (w ? w + ' ' : '') + r + '/' + den; } } return String(x); };
+  for (const f of INCH_RAW) {
+    const row = `| ${f.name.replace('"', '')} | ${f.tpi} | ${frac(f.s)} | ${frac(f.m)} |`;
+    assert.ok(readme.includes(row), 'README is missing: ' + row);
+  }
+});

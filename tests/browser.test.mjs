@@ -156,7 +156,10 @@ for (const engine of engines) {
     const c = await page.evaluate(() => { const c = document.getElementById('ruler'); return [c.getBoundingClientRect().height, c.width, c.clientWidth]; });
     assert.equal(c[0], Math.round(20 * k) + 2); // 2 px spare below the ticks
     assert.equal(c[1], Math.round(c[2] * d.dpr));
-    // Fine adjustment scales the ruler and is clamped to 90%..110%.
+    // Fine adjustment scales the ruler and is clamped to 90%..110%. It sits in the "Screen scale"
+    // section, which starts closed when the device is detected.
+    assert.equal(await page.evaluate(() => document.getElementById('scale').open), false);
+    await page.click('summary');
     await page.fill('#adjust', '105');
     assert.ok(Math.abs((await info(page)).k - 1.05 * k) < 1e-9);
     await page.evaluate(() => { const a = document.getElementById('adjust'); a.value = '500'; a.dispatchEvent(new Event('input')); });
@@ -175,6 +178,141 @@ for (const engine of engines) {
     assert.match((await info(narrow.page)).warn, /not as wide as the screen/);
     assert.deepEqual(problems, []);
     await narrow.ctx.close();
+  });
+
+  test(engine + ': every tool, shape and fastener part draws without errors', { skip: firefox }, async () => {
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    const tools = await page.evaluate(() => Object.keys(TOOLS));
+    assert.deepEqual(tools, ['ruler', 'square', 'protractor', 'compass', 'shapes', 'fasteners']);
+    for (const unit of ['mm', 'in']) {
+      await page.check('input[value=' + unit + ']');
+      for (const t of tools) {
+        await page.selectOption('#tool', t);
+        assert.notEqual(await page.textContent('#reading'), '', t);
+      }
+      await page.selectOption('#tool', 'shapes');
+      for (const sh of await page.evaluate(() => Object.keys(SHAPES))) {
+        await page.selectOption('#params select', sh);
+        assert.match(await page.textContent('#reading'), /^(Perimeter|Length) /, sh);
+      }
+      await page.selectOption('#tool', 'fasteners');
+      for (const sys of ['metric', 'inch']) {
+        await page.selectOption('#params label:nth-of-type(1) select', sys);
+        const parts = await page.$$eval('#params label:nth-of-type(2) option', os => os.map(o => o.value));
+        assert.deepEqual(parts, sys === 'metric' ? ['gauge', 'nut', 'bolt', 'washer', 'cap', 'pitch'] : ['gauge', 'nut', 'pitch']);
+        const sizes = await page.$$eval('#params label:nth-of-type(3) option', os => os.map(o => o.value));
+        for (const part of parts) {
+          await page.selectOption('#params label:nth-of-type(2) select', part);
+          for (const size of sizes) {
+            await page.selectOption('#params label:nth-of-type(3) select', size);
+            const r = await page.textContent('#reading');
+            if (part !== 'gauge') assert.ok(r.includes(size), part + ' ' + size + ': ' + r);
+            // The page grows to fit the drawing: the size gauge's last circle, or the part's views.
+            const fits = await page.evaluate(() => {
+              const h = document.getElementById('ruler').getBoundingClientRect().height, k = pxPerMm(), v = state.values.fasteners;
+              if (v.part === 'gauge') return gaugeLayout(k, document.documentElement.clientWidth, v.system === 'inch' ? INCH : METRIC).height <= h;
+              const f = fastener(v);
+              return (8 + (f.boltK || f.ck || f.m) + Math.min(3 * f.d, 60)) * k <= h && Math.max(f.s * 1.155, f.d2 || 0, f.dk || 0) * k <= h;
+            });
+            assert.ok(fits, part + ' ' + size + ' fits');
+          }
+        }
+      }
+    }
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': number fields convert units, clamp, and ignore bad input', { skip: firefox }, async () => {
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    await page.selectOption('#tool', 'compass');
+    const field = '#params input[type=number]';
+    const radius = () => page.evaluate(() => state.values.compass.r);
+    assert.equal(await page.inputValue(field), '25');
+    await page.check('input[value=cm]');
+    assert.equal(await page.inputValue(field), '2.5');          // 25 mm shown as 2.5 cm
+    await page.fill(field, '4');
+    assert.equal(await radius(), 40);                          // 4 cm kept as 40 mm
+    await page.fill(field, '9999');
+    assert.equal(await radius(), 400);                         // clamped to the 400 mm maximum
+    await page.fill(field, '');
+    assert.equal(await radius(), 400);                         // empty: last good value stays
+    await page.fill(field, '-5');
+    assert.equal(await radius(), 0.5);                         // clamped to the minimum
+    await page.check('input[value=in]');
+    await page.fill(field, '1');
+    assert.equal(await radius(), 25.4);
+    assert.match(await page.textContent('#reading'), /^Radius 1\.000 in, diameter 2\.000 in/);
+    // Whole-number fields round.
+    await page.selectOption('#tool', 'shapes');
+    await page.fill('#params label:nth-of-type(2) input', '7.6');
+    assert.equal(await page.evaluate(() => state.values.shapes['polygon.n']), 8);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': taps set the protractor angle and move the compass centre', { skip: firefox }, async () => {
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    await page.selectOption('#tool', 'protractor');
+    const box = await page.evaluate(() => { const r = document.getElementById('ruler').getBoundingClientRect(); return [r.width, r.height]; });
+    const cx = box[0] / 2, cy = box[1] - 6;
+    await page.mouse.click(Math.round(cx + 100), Math.round(cy - 100));   // 45 degrees, up to the right
+    assert.match(await page.textContent('#reading'), /^Angle 45\.0° from the right, 135\.0° from the left/);
+    await page.mouse.click(Math.round(cx - 100), Math.round(cy - 173));   // about 120 degrees
+    const a = Number(/^Angle ([\d.]+)/.exec(await page.textContent('#reading'))[1]);
+    assert.ok(Math.abs(a - 120.03) < 0.3, String(a));
+    await page.selectOption('#tool', 'compass');
+    await page.mouse.click(50, 60);
+    assert.deepEqual(await page.evaluate(() => state.tap.compass), { x: 50, y: 60 });
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': shape perimeters and areas match their formulas', { skip: firefox }, async () => {
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: {} }, problems);
+    const r = await page.evaluate(() => {
+      const m = (name, v) => { const s = SHAPES[name].make(v); return { len: pathLength(s.pts, s.closed), area: pathArea(s.pts) }; };
+      return {
+        hexagon: m('polygon', { n: 6, R: 25 }),
+        rect: m('rectangle', { w: 50, h: 30, r: 5 }),
+        ellipse: m('ellipse', { a: 30, b: 18 }),
+        star: m('star', { n: 5, R: 30, r: 12 }),
+        superellipse: m('superellipse', { a: 30, b: 20, e: 2 }),
+        circleRose: m('rose', { R: 30, n: 1, d: 1 }),
+        rose3: m('rose', { R: 30, n: 3, d: 1 }),
+        rose2: m('rose', { R: 30, n: 2, d: 1 }),
+        spiral: m('spiral', { r0: 0, gap: 5, turns: 5 })
+      };
+    });
+    const near = (x, y, tol, what) => assert.ok(Math.abs(x / y - 1) < tol, `${what}: ${x} vs ${y}`);
+    near(r.hexagon.len, 150, 1e-12, 'hexagon perimeter (6 sides of R)');
+    near(r.hexagon.area, 1.5 * Math.sqrt(3) * 625, 1e-12, 'hexagon area');
+    near(r.rect.len, 2 * (50 + 30) - 8 * 5 + 2 * Math.PI * 5, 1e-4, 'rounded rectangle perimeter');
+    near(r.rect.area, 50 * 30 - (4 - Math.PI) * 25, 1e-4, 'rounded rectangle area');
+    const h = ((30 - 18) / (30 + 18)) ** 2;
+    near(r.ellipse.len, Math.PI * (30 + 18) * (1 + 3 * h / (10 + Math.sqrt(4 - 3 * h))), 1e-5, 'ellipse perimeter (Ramanujan)');
+    near(r.ellipse.area, Math.PI * 30 * 18, 1e-5, 'ellipse area');
+    near(r.star.area, 5 * 30 * 12 * Math.sin(Math.PI / 5), 1e-12, 'star area');
+    near(r.superellipse.area, Math.PI * 30 * 20, 1e-5, 'superellipse with exponent 2 is an ellipse');
+    near(r.circleRose.len, Math.PI * 30, 1e-5, 'rose n = 1 is a circle of diameter R, drawn once');
+    // Rose lengths from the arc-length integral of r = R cos(n t), done separately here (Simpson's rule):
+    // n odd closes after pi, n even after 2 pi.
+    const roseLen = (n, T) => { const f = t => 30 * Math.hypot(Math.cos(n * t), n * Math.sin(n * t)); let sum = 0; const m = 20000;
+      for (let i = 0; i <= m; i++) sum += f(T * i / m) * (i === 0 || i === m ? 1 : i % 2 ? 4 : 2); return sum * T / m / 3; };
+    near(r.rose3.len, roseLen(3, Math.PI), 1e-5, 'rose n = 3 length');
+    near(r.rose2.len, roseLen(2, 2 * Math.PI), 1e-5, 'rose n = 2 length');
+    // Archimedean spiral r = b t: length = b/2 [t sqrt(1+t^2) + asinh t], with b = gap / 2 pi.
+    const T = 10 * Math.PI, b = 5 / (2 * Math.PI);
+    near(r.spiral.len, b / 2 * (T * Math.sqrt(1 + T * T) + Math.asinh(T)), 1e-4, 'spiral length');
+    assert.deepEqual(problems, []);
+    await ctx.close();
   });
 
   test(engine + ': the security policy blocks injected code', async () => {
