@@ -1,0 +1,57 @@
+# How the Phone Ruler works
+
+This explains the page step by step, so you can check it and change it. All code is in `index.html`.
+
+## 1. The problem: a CSS pixel has no fixed size
+
+Web pages measure in CSS pixels. The CSS standard ([CSS Values and Units, section 6.2](https://www.w3.org/TR/css-values-4/#absolute-lengths)) says 1 inch = 96 CSS pixels, but on phones and tablets that is only nominal: a "1 inch" CSS line is rarely an inch long. No browser tells a page the real size of a pixel.
+
+## 2. The idea: the spec sheet knows the screen's width
+
+Every phone's spec sheet gives the panel's resolution and its pixels per inch (ppi). For example, iPhone 16 Pro: 1206 x 2622 pixels at 460 ppi. So the short side is
+
+    1206 / 460 x 25.4 = 66.59 mm
+
+In the page:
+
+```js
+function shortSideMm(d) { return d.px[0] / d.ppi * MM_PER_INCH; }
+```
+
+The browser reports the whole screen's size in CSS pixels as `screen.width` and `screen.height`. On that iPhone, the short side is 402 CSS pixels. So one millimetre is 402 / 66.59 = 6.037 CSS pixels:
+
+```js
+const base = state.device >= 0 ? screenShortCss() / shortSideMm(DEVICES[state.device]) : CSS_PX_PER_MM;
+```
+
+Why the short side: iOS always reports the portrait numbers, and Android swaps them when you turn the phone. The smaller one is the short side either way.
+
+Why this survives settings: Android's display size and resolution settings, and iPhone's Display Zoom, change how many CSS pixels the screen has, but `screen.width` changes with them, while the panel's millimetres stay fixed. The ratio still holds.
+
+## 3. Recognising the device
+
+`detect()` returns a list of candidate displays and a sentence saying how it decided.
+
+- **iPhone or iPad** is read from the user agent. iPad Safari says "Macintosh" by default, so a Mac-like user agent with more than one touch point counts as an iPad. The page then looks for table entries whose CSS size (`pt`) and rounded `devicePixelRatio` (`dpr`) match exactly.
+- Three sizes are also produced by Display Zoom on larger iPhones (`ZOOM_SIZES`). For those, the larger phones with the same shape are added to the list.
+- If nothing matches exactly, phones with the same shape (within 2%) and pixel ratio are listed.
+- **Pixel** phones are found by model name from `navigator.userAgentData.getHighEntropyValues(['model'])` (User-Agent Client Hints, [WICG spec](https://wicg.github.io/ua-client-hints/)). A foldable has two entries; the one whose shape is closest to the screen's is used.
+
+If every candidate has the same width (within 0.05 mm), the device is known. Otherwise the person chooses, with the candidates listed first.
+
+## 4. Drawing
+
+The ruler is a `<canvas>` as wide as the page and 20 mm tall. It is drawn at the screen's real pixel count (`devicePixelRatio`), so lines are sharp. Ticks are every millimetre (longer at 5 and 10) or every 1/16 inch (longer at 1/8, 1/4, 1/2 and 1). Tapping sets a red mark, and the reading below gives its distance from the left edge.
+
+The bank card outline is 85.60 x 53.98 mm (ISO/IEC 7810 ID-1). It lies along the ruler when it fits across the page, otherwise upright.
+
+## 5. How to verify it yourself
+
+1. Lay a real ruler or a bank card on the screen. The marks should line up to within about 0.3 mm over the width of a phone.
+2. Read the "Screen data" line and compare the pixels and ppi with your device's spec page.
+3. Run the tests (see README). `tests/page.test.mjs` cross-checks each row's pixels, ppi and stated diagonal.
+
+## 6. How to change it
+
+- **Add a device:** add an entry to `DEVICES` with `px` (short, long), `ppi`, `diag` and either `pt` and `dpr` (Apple) or `model` (exactly as Chrome reports it, for Android). Add the README row. Run the tests.
+- **Change the look:** edit the `<style>` block, then run `node tests/page-check.mjs index.html --fix-fingerprints` so the security policy allows the new style.

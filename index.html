@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CZcRr8+SyFeizEpqpkpxTrpJOOTIRDqQTJf3eWfiZkU='; style-src 'sha256-UpocZdBUs+Oqddsskra2sPlZhLBmX9CFn0JmtewCoDY='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Phone Ruler</title>
+<style>
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #fff; color: #111; }
+canvas { display: block; width: 100%; touch-action: none; }
+main { padding: 8px max(12px, env(safe-area-inset-left)) 24px max(12px, env(safe-area-inset-right)); }
+p { margin: 6px 0; }
+label { margin-right: 12px; }
+.unit { white-space: nowrap; }
+select, button { font: inherit; }
+select { max-width: 100%; }
+input[type=range] { width: 100%; }
+#reading { font-size: 20px; font-variant-numeric: tabular-nums; }
+#warn { color: #a40000; }
+#warn:empty { display: none; }
+.small { font-size: 14px; color: #444; }
+@media (prefers-color-scheme: dark) {
+  body { background: #000; color: #eee; }
+  .small { color: #bbb; }
+  #warn { color: #ff8080; }
+}
+</style>
+</head>
+<body>
+<canvas id="ruler" aria-label="Ruler"></canvas>
+<main>
+<p id="reading">Tap or drag on the ruler to measure.</p>
+<p id="warn" role="alert"></p>
+<p>
+  Unit:
+  <label class="unit"><input type="radio" name="unit" value="mm" checked> mm</label>
+  <label class="unit"><input type="radio" name="unit" value="cm"> cm</label>
+  <label class="unit"><input type="radio" name="unit" value="in"> inch</label>
+</p>
+<p><label for="model">Device:</label><br><select id="model"></select></p>
+<p id="status" class="small"></p>
+<p>
+  <label for="adjust">Fine adjustment: <span id="adjustText">100.0%</span></label>
+  <button id="reset" type="button">Reset</button><br>
+  <input id="adjust" type="range" min="90" max="110" step="0.1" value="100">
+</p>
+<p><label><input id="card" type="checkbox"> Show a bank card outline (85.60 x 53.98 mm) to check the scale</label></p>
+<p id="details" class="small"></p>
+<p class="small">
+  The ruler starts at the left edge of the screen. Accuracy depends on the device data and on the
+  browser zoom being 100%. Check it against a real ruler or a bank card before relying on it.
+  This page stores nothing and sends nothing.
+</p>
+</main>
+<script>
+'use strict';
+// Screen data: each entry is one physical display.
+// px = native pixels (short side, long side); ppi = pixels per inch; diag = stated diagonal in inches.
+// pt = CSS pixels the browser reports for the whole screen (short, long) in the standard display mode,
+// with dpr = device pixel ratio. Android phones are matched by model name instead (see detect()).
+// Sources: Apple and Google technical specifications pages; see README.md.
+const DEVICES = [
+  // iPhones that run iOS 27
+  { os: 'iphone', name: 'iPhone SE (2nd and 3rd generation)', px: [750, 1334], ppi: 326, diag: 4.7, pt: [375, 667], dpr: 2 },
+  { os: 'iphone', name: 'iPhone 11', px: [828, 1792], ppi: 326, diag: 6.1, pt: [414, 896], dpr: 2 },
+  { os: 'iphone', name: 'iPhone 11 Pro', px: [1125, 2436], ppi: 458, diag: 5.8, pt: [375, 812], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 11 Pro Max', px: [1242, 2688], ppi: 458, diag: 6.5, pt: [414, 896], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 12 mini, 13 mini', px: [1080, 2340], ppi: 476, diag: 5.4, pt: [375, 812], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 12, 12 Pro, 13, 13 Pro, 14, 16e, 17e', px: [1170, 2532], ppi: 460, diag: 6.1, pt: [390, 844], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 12 Pro Max, 13 Pro Max, 14 Plus', px: [1284, 2778], ppi: 458, diag: 6.7, pt: [428, 926], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 14 Pro, 15, 15 Pro, 16', px: [1179, 2556], ppi: 460, diag: 6.1, pt: [393, 852], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus', px: [1290, 2796], ppi: 460, diag: 6.7, pt: [430, 932], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 16 Pro, 17, 17 Pro, 18 Pro', px: [1206, 2622], ppi: 460, diag: 6.3, pt: [402, 874], dpr: 3 },
+  { os: 'iphone', name: 'iPhone 16 Pro Max, 17 Pro Max, 18 Pro Max', px: [1320, 2868], ppi: 460, diag: 6.9, pt: [440, 956], dpr: 3 },
+  { os: 'iphone', name: 'iPhone Air', px: [1260, 2736], ppi: 460, diag: 6.5, pt: [420, 912], dpr: 3 },
+  { os: 'iphone', name: 'iPhone Duo (outer screen)', px: [1398, 2034], ppi: 460, diag: 5.4, pt: [466, 678], dpr: 3 },
+  { os: 'iphone', name: 'iPhone Duo (inner screen)', px: [1878, 2670], ppi: 430, diag: 7.6, pt: [669, 951], dpr: 3 },
+  // iPads that run iPadOS 27
+  { os: 'ipad', name: 'iPad (9th generation)', px: [1620, 2160], ppi: 264, diag: 10.2, pt: [810, 1080], dpr: 2 },
+  { os: 'ipad', name: 'iPad (10th generation, A16); iPad Air 11-inch (4th gen to M4)', px: [1640, 2360], ppi: 264, diag: 10.9, pt: [820, 1180], dpr: 2 },
+  { os: 'ipad', name: 'iPad mini (6th generation, A17 Pro)', px: [1488, 2266], ppi: 326, diag: 8.3, pt: [744, 1133], dpr: 2 },
+  { os: 'ipad', name: 'iPad mini (A20 Pro)', px: [1512, 2316], ppi: 326, diag: 8.5, pt: [756, 1158], dpr: 2 },
+  { os: 'ipad', name: 'iPad Pro 11-inch (2nd to 4th generation)', px: [1668, 2388], ppi: 264, diag: 11, pt: [834, 1194], dpr: 2 },
+  { os: 'ipad', name: 'iPad Pro 11-inch (M4, M5)', px: [1668, 2420], ppi: 264, diag: 11.1, pt: [834, 1210], dpr: 2 },
+  { os: 'ipad', name: 'iPad Pro 12.9-inch (4th to 6th gen); iPad Air 13-inch (M2 to M4)', px: [2048, 2732], ppi: 264, diag: 12.9, pt: [1024, 1366], dpr: 2 },
+  { os: 'ipad', name: 'iPad Pro 13-inch (M4, M5)', px: [2064, 2752], ppi: 264, diag: 13, pt: [1032, 1376], dpr: 2 },
+  // Google Pixel devices that run Android 17
+  { os: 'pixel', name: 'Pixel 6', model: 'Pixel 6', px: [1080, 2400], ppi: 411, diag: 6.4 },
+  { os: 'pixel', name: 'Pixel 6 Pro', model: 'Pixel 6 Pro', px: [1440, 3120], ppi: 512, diag: 6.7 },
+  { os: 'pixel', name: 'Pixel 6a', model: 'Pixel 6a', px: [1080, 2400], ppi: 429, diag: 6.1 },
+  { os: 'pixel', name: 'Pixel 7', model: 'Pixel 7', px: [1080, 2400], ppi: 416, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 7 Pro', model: 'Pixel 7 Pro', px: [1440, 3120], ppi: 512, diag: 6.7 },
+  { os: 'pixel', name: 'Pixel 7a', model: 'Pixel 7a', px: [1080, 2400], ppi: 429, diag: 6.1 },
+  { os: 'pixel', name: 'Pixel Fold (outer screen)', model: 'Pixel Fold', px: [1080, 2092], ppi: 408, diag: 5.8 },
+  { os: 'pixel', name: 'Pixel Fold (inner screen)', model: 'Pixel Fold', px: [1840, 2208], ppi: 380, diag: 7.6 },
+  { os: 'pixel', name: 'Pixel 8', model: 'Pixel 8', px: [1080, 2400], ppi: 428, diag: 6.2 },
+  { os: 'pixel', name: 'Pixel 8 Pro', model: 'Pixel 8 Pro', px: [1344, 2992], ppi: 489, diag: 6.7 },
+  { os: 'pixel', name: 'Pixel 8a', model: 'Pixel 8a', px: [1080, 2400], ppi: 430, diag: 6.1 },
+  { os: 'pixel', name: 'Pixel 9', model: 'Pixel 9', px: [1080, 2424], ppi: 422, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 9 Pro', model: 'Pixel 9 Pro', px: [1280, 2856], ppi: 495, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 9 Pro XL', model: 'Pixel 9 Pro XL', px: [1344, 2992], ppi: 486, diag: 6.8 },
+  { os: 'pixel', name: 'Pixel 9 Pro Fold (outer screen)', model: 'Pixel 9 Pro Fold', px: [1080, 2424], ppi: 422, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 9 Pro Fold (inner screen)', model: 'Pixel 9 Pro Fold', px: [2076, 2152], ppi: 373, diag: 8 },
+  { os: 'pixel', name: 'Pixel 9a', model: 'Pixel 9a', px: [1080, 2424], ppi: 422, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 10', model: 'Pixel 10', px: [1080, 2424], ppi: 422, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 10 Pro', model: 'Pixel 10 Pro', px: [1280, 2856], ppi: 495, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 10 Pro XL', model: 'Pixel 10 Pro XL', px: [1344, 2992], ppi: 486, diag: 6.8 },
+  { os: 'pixel', name: 'Pixel 10 Pro Fold (outer screen)', model: 'Pixel 10 Pro Fold', px: [1080, 2364], ppi: 408, diag: 6.4 },
+  { os: 'pixel', name: 'Pixel 10 Pro Fold (inner screen)', model: 'Pixel 10 Pro Fold', px: [2076, 2152], ppi: 373, diag: 8 },
+  { os: 'pixel', name: 'Pixel 10a', model: 'Pixel 10a', px: [1080, 2424], ppi: 422.2, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 11', model: 'Pixel 11', px: [1080, 2424], ppi: 422, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 11 Pro', model: 'Pixel 11 Pro', px: [1280, 2856], ppi: 495, diag: 6.3 },
+  { os: 'pixel', name: 'Pixel 11 Pro XL', model: 'Pixel 11 Pro XL', px: [1344, 2992], ppi: 486, diag: 6.8 },
+  { os: 'pixel', name: 'Pixel 11 Pro Fold (outer screen)', model: 'Pixel 11 Pro Fold', px: [1080, 2342], ppi: 399, diag: 6.5 },
+  { os: 'pixel', name: 'Pixel 11 Pro Fold (inner screen)', model: 'Pixel 11 Pro Fold', px: [2076, 2152], ppi: 372, diag: 8 },
+  { os: 'pixel', name: 'Pixel Tablet', model: 'Pixel Tablet', px: [1600, 2560], ppi: 276, diag: 10.95 }
+];
+const OS_LABEL = { iphone: 'iPhone', ipad: 'iPad', pixel: 'Google Pixel' };
+const MM_PER_INCH = 25.4;
+const CSS_PX_PER_MM = 96 / MM_PER_INCH; // the CSS standard's nominal size, used only when nothing better is known
+const CARD_MM = [85.60, 53.98];         // ISO/IEC 7810 ID-1, the size of a bank card
+// Screen sizes that iPhone Display Zoom produces. They match more than one model, so the person chooses.
+const ZOOM_SIZES = ['320x568@2', '320x693@3', '375x812@3'];
+
+// Width of a display's short side, in millimetres.
+function shortSideMm(d) { return d.px[0] / d.ppi * MM_PER_INCH; }
+
+// The screen's short side in CSS pixels. iOS always reports portrait numbers and Android swaps them
+// when the phone turns, so the smaller of the two is the short side in both cases.
+function screenShortCss() { return Math.min(screen.width, screen.height); }
+function screenLongCss() { return Math.max(screen.width, screen.height); }
+
+function platform() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iphone';
+  // iPad Safari says "Macintosh" by default; a touch screen gives it away.
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ipad';
+  if (/Android/.test(ua)) return 'android';
+  return 'other';
+}
+
+const sameSize = (a, b) => Math.abs(shortSideMm(a) - shortSideMm(b)) < 0.05;
+const aspect = (w, h) => Math.max(w, h) / Math.min(w, h);
+
+// Returns { list: indexes of candidate devices, how: text }.
+// One candidate, or several with the same width, means the device is known.
+async function detect() {
+  const p = platform();
+  const s = screenShortCss(), l = screenLongCss();
+  const dpr = Math.round(window.devicePixelRatio || 1);
+  const key = s + 'x' + l + '@' + dpr;
+  if (p === 'iphone' || p === 'ipad') {
+    const sameOs = DEVICES.map((d, i) => i).filter(i => DEVICES[i].os === p);
+    const exact = sameOs.filter(i => DEVICES[i].pt[0] === s && DEVICES[i].pt[1] === l && DEVICES[i].dpr === dpr);
+    if (p === 'iphone' && ZOOM_SIZES.includes(key)) {
+      const zoomed = sameOs.filter(i => DEVICES[i].dpr === dpr && DEVICES[i].pt[0] > s &&
+        Math.abs(aspect(...DEVICES[i].pt) - aspect(s, l)) < 0.02);
+      return { list: exact.concat(zoomed), how: 'screen size ' + key + ' (this size is also used by Display Zoom)' };
+    }
+    if (exact.length) return { list: exact, how: 'screen size ' + key };
+    const near = sameOs.filter(i => DEVICES[i].dpr === dpr && Math.abs(aspect(...DEVICES[i].pt) - aspect(s, l)) < 0.02);
+    return { list: near, how: 'screen shape only (' + key + ' is not in the list)' };
+  }
+  if (p === 'android') {
+    // Chrome-based browsers share the model name through User-Agent Client Hints, on the device only.
+    let model = '';
+    try {
+      if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+        const v = await navigator.userAgentData.getHighEntropyValues(['model']);
+        model = String(v.model || '').trim();
+      }
+    } catch (e) { model = ''; }
+    if (!model) { const m = /Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/.exec(navigator.userAgent); if (m) model = m[1].trim(); }
+    let list = DEVICES.map((d, i) => i).filter(i => DEVICES[i].model && DEVICES[i].model.toLowerCase() === model.toLowerCase());
+    if (list.length > 1) {
+      // A foldable: pick the screen whose shape matches what the browser reports.
+      const a = aspect(s, l);
+      list.sort((i, j) => Math.abs(aspect(...DEVICES[i].px) - a) - Math.abs(aspect(...DEVICES[j].px) - a));
+      list = [list[0]];
+    }
+    return { list, how: list.length ? 'model name "' + model + '"' : 'nothing (model not reported or not in the list)' };
+  }
+  return { list: [], how: 'nothing (not an iPhone, iPad or Android device)' };
+}
+
+// ---- State ----
+const state = { unit: 'mm', device: -1, adjust: 1, card: false, mark: null };
+
+function pxPerMm() {
+  const base = state.device >= 0 ? screenShortCss() / shortSideMm(DEVICES[state.device]) : CSS_PX_PER_MM;
+  return base * state.adjust;
+}
+
+// ---- Drawing ----
+const canvas = document.getElementById('ruler');
+const ctx = canvas.getContext('2d');
+
+// The card outline lies along the ruler if it fits across the page, otherwise it stands upright.
+function cardSize(k, w) { return CARD_MM[0] * k <= w ? CARD_MM : [CARD_MM[1], CARD_MM[0]]; }
+
+function draw() {
+  const k = pxPerMm();
+  const w = document.documentElement.clientWidth;
+  const rulerH = Math.round(20 * k);
+  const card = cardSize(k, w);
+  const h = rulerH + (state.card ? Math.round(card[1] * k) + 12 : 0) + 2;
+  const r = window.devicePixelRatio || 1;
+  canvas.style.height = h + 'px';
+  canvas.width = Math.round(w * r);
+  canvas.height = Math.round(h * r);
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const fg = dark ? '#eee' : '#111';
+  ctx.fillStyle = dark ? '#222' : '#f6e7a8';
+  ctx.fillRect(0, 0, w, rulerH);
+  ctx.strokeStyle = fg; ctx.fillStyle = fg; ctx.lineWidth = 1 / r;
+  ctx.font = Math.round(4 * k) + 'px system-ui, sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.beginPath();
+  if (state.unit === 'in') {
+    const step = k * MM_PER_INCH / 16;              // sixteenths of an inch
+    for (let i = 0; i * step <= w; i++) {
+      const x = i * step;
+      const len = i % 16 === 0 ? 0.5 : i % 8 === 0 ? 0.38 : i % 4 === 0 ? 0.28 : i % 2 === 0 ? 0.2 : 0.13;
+      ctx.moveTo(x, 0); ctx.lineTo(x, len * rulerH);
+      if (i % 16 === 0 && i > 0) ctx.fillText(String(i / 16), x + 2, 0.5 * rulerH - 4 * k);
+    }
+  } else {
+    for (let i = 0; i * k <= w; i++) {             // millimetres
+      const x = i * k;
+      const len = i % 10 === 0 ? 0.5 : i % 5 === 0 ? 0.35 : 0.22;
+      ctx.moveTo(x, 0); ctx.lineTo(x, len * rulerH);
+      if (i % 10 === 0 && i > 0) ctx.fillText(String(state.unit === 'cm' ? i / 10 : i), x + 2, 0.5 * rulerH - 4 * k);
+    }
+  }
+  ctx.stroke();
+  ctx.fillText(state.unit === 'in' ? 'inch' : state.unit, 2, 0.75 * rulerH);
+  if (state.mark !== null) {
+    ctx.fillStyle = '#d00000';
+    ctx.fillRect(state.mark - 1, 0, 2, rulerH);
+  }
+  if (state.card) {
+    ctx.strokeStyle = fg; ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, rulerH + 8.5, card[0] * k - 1, card[1] * k - 1);
+  }
+}
+
+function format(mm) {
+  if (state.unit === 'in') return (mm / MM_PER_INCH).toFixed(3) + ' in';
+  if (state.unit === 'cm') return (mm / 10).toFixed(2) + ' cm';
+  return mm.toFixed(1) + ' mm';
+}
+
+function updateText() {
+  const reading = document.getElementById('reading');
+  reading.textContent = state.mark === null ? 'Tap or drag on the ruler to measure.' : 'Mark at ' + format(state.mark / pxPerMm());
+  document.getElementById('adjustText').textContent = (state.adjust * 100).toFixed(1) + '%';
+  const w = document.documentElement.clientWidth;
+  const d = state.device >= 0 ? DEVICES[state.device] : null;
+  document.getElementById('details').textContent =
+    'Scale: ' + pxPerMm().toFixed(3) + ' CSS pixels per mm. Visible width: ' + format(w / pxPerMm()) + '.' +
+    (d ? ' Screen data: ' + d.px[0] + ' x ' + d.px[1] + ' pixels at ' + d.ppi + ' ppi, short side ' + shortSideMm(d).toFixed(2) + ' mm.'
+       : ' No device chosen: using the nominal CSS size (96 pixels per inch), which is not true size on most screens.');
+  // Warnings: things that make the scale wrong.
+  const msgs = [];
+  if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.01) msgs.push('The page is pinch-zoomed. Zoom out fully.');
+  const across = window.innerWidth > window.innerHeight ? screenLongCss() : screenShortCss();
+  if (state.device >= 0 && Math.abs(w - across) / across > 0.03) {
+    msgs.push('The page is not as wide as the screen (' + w + ' of ' + across + ' pixels). Browser zoom or split view can make the ruler wrong: set zoom to 100% or check with a card.');
+  }
+  document.getElementById('warn').textContent = msgs.join(' ');
+}
+
+function render() { draw(); updateText(); }
+
+// ---- Controls ----
+const select = document.getElementById('model');
+function fillSelect(candidates) {
+  select.replaceChildren();
+  const add = (parent, value, text) => { const o = document.createElement('option'); o.value = String(value); o.textContent = text; parent.appendChild(o); };
+  add(select, -1, 'Other or unknown (use fine adjustment)');
+  if (candidates.length > 1) {
+    const g = document.createElement('optgroup'); g.label = 'Matches this screen';
+    candidates.forEach(i => add(g, i, DEVICES[i].name));
+    select.appendChild(g);
+  }
+  for (const os of ['iphone', 'ipad', 'pixel']) {
+    const g = document.createElement('optgroup'); g.label = OS_LABEL[os];
+    DEVICES.forEach((d, i) => { if (d.os === os) add(g, i, d.name); });
+    select.appendChild(g);
+  }
+  select.value = String(state.device);
+}
+
+select.addEventListener('change', () => {
+  const v = Number(select.value);
+  state.device = Number.isInteger(v) && v >= -1 && v < DEVICES.length ? v : -1;
+  document.getElementById('status').textContent = 'Chosen by you.';
+  render();
+});
+document.querySelectorAll('input[name=unit]').forEach(el => el.addEventListener('change', () => {
+  if (['mm', 'cm', 'in'].includes(el.value)) state.unit = el.value;
+  render();
+}));
+const adjust = document.getElementById('adjust');
+adjust.addEventListener('input', () => {
+  const v = Number(adjust.value);
+  state.adjust = Number.isFinite(v) ? Math.min(110, Math.max(90, v)) / 100 : 1;
+  render();
+});
+document.getElementById('reset').addEventListener('click', () => { adjust.value = '100'; state.adjust = 1; render(); });
+document.getElementById('card').addEventListener('change', e => { state.card = e.target.checked; render(); });
+
+function markAt(ev) {
+  const rect = canvas.getBoundingClientRect();
+  state.mark = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
+  draw(); updateText();
+}
+canvas.addEventListener('pointerdown', ev => { canvas.setPointerCapture(ev.pointerId); markAt(ev); });
+canvas.addEventListener('pointermove', ev => { if (ev.buttons) markAt(ev); });
+window.addEventListener('resize', render);
+
+(async function start() {
+  const found = await detect();
+  const list = found.list;
+  const status = document.getElementById('status');
+  if (list.length && list.every(i => sameSize(DEVICES[i], DEVICES[list[0]]))) {
+    state.device = list[0];
+    status.textContent = 'Detected from ' + found.how + '. If this is not your device, choose it above.';
+  } else if (list.length) {
+    status.textContent = 'Several devices match ' + found.how + '. Choose yours above (listed first).';
+  } else {
+    status.textContent = 'Could not detect the device from ' + found.how + '. Choose it above, or use the fine adjustment with a real ruler.';
+  }
+  fillSelect(list.length > 1 && state.device < 0 ? list : []);
+  render();
+})();
+</script>
+</body>
+</html>
