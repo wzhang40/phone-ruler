@@ -7,3 +7,4 @@
 - **WebKit rounds pointer positions to whole CSS pixels**, while Chromium keeps fractions; tests that tap a computed position should tap a whole pixel. **(general)**
 - **Test curves against an independent formula, not against the code's own result.** The rose curve r = R cos(n t) closes after pi when n is odd, so drawing it over 2 pi traced it twice and doubled its length; only the comparison with an exact length caught it. **(general)**
 - **Plausibility ranges in data tests need checking against the standard itself.** ISO 4032's M5 nut is 0.94 d high while the others are about 0.8 d, so a "0.75 to 0.9 d" rule was wrong, not the data.
+- **`touch-action: none` on a large element can trap a phone user.** When the drawing filled the screen, no swipe could scroll the page and it looked frozen. Use `pan-y` and handle `pointercancel`; and test pages taller than the screen on a phone-sized viewport. **(general)**

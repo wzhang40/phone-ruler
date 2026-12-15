@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jEk2T89a4njaOeMMzqKrW6ndBRwIiQOscfUlk4RgFa4='; style-src 'sha256-dn96+zGOuSfJBabsK0sC1CQMetM9pP83ZvJP7/DQk5Q='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-S+kqoZ4yorsPa/d/sgXgeRAm6p8n+ZeQm1rZnTyKxgc='; style-src 'sha256-tdQG/ImdSK7FZg0zzn7tQ03YdcbpBl1EyzCSJGcr8wc='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Phone Ruler</title>
 <style>
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #fff; color: #111; }
-canvas { display: block; width: 100%; touch-action: none; }
+/* pan-y: a vertical swipe on the drawing scrolls the page, so a drawing taller than the screen never traps it. */
+canvas { display: block; width: 100%; touch-action: pan-y; }
 main { padding: 8px max(12px, env(safe-area-inset-left)) 24px max(12px, env(safe-area-inset-right)); }
 p { margin: 6px 0; }
 label { margin-right: 12px; }
@@ -288,11 +289,43 @@ const SHAPES = {
     } },
   ellipse: { label: 'Ellipse', params: [['a', 'Half width', 'len', 1, 300, 30], ['b', 'Half height', 'len', 1, 300, 18]],
     make: v => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [v.a * Math.cos(t), v.b * Math.sin(t)]; }) }) },
+  // Opening upwards from the vertex at the centre: y = x^2 / (4 f), where f is the focal length.
+  parabola: { label: 'Parabola', params: [['f', 'Focal length', 'len', 0.5, 300, 10], ['X', 'Half width', 'len', 1, 300, 30]],
+    make: v => ({ closed: false, pts: Array.from({ length: N + 1 }, (_, i) => { const x = -v.X + 2 * v.X * i / N; return [x, -x * x / (4 * v.f)]; }),
+      guides: [[[-1, -v.f], [1, -v.f]]], facts: 'y = x\u00b2 / ' + format(4 * v.f) + '; the focus is the short dash.' }) },
+  // x^2/a^2 - y^2/b^2 = 1, both branches, as x = a cosh u, y = b sinh u, with dashed asymptotes y = +-(b/a) x.
+  hyperbola: { label: 'Hyperbola', params: [['a', 'Half gap', 'len', 0.5, 300, 10], ['b', 'Slope height', 'len', 0.5, 300, 10], ['Y', 'Half height', 'len', 1, 300, 30]],
+    make: v => { const U = Math.asinh(v.Y / v.b), branch = sx => Array.from({ length: N + 1 }, (_, i) => { const u = -U + 2 * U * i / N; return [sx * v.a * Math.cosh(u), v.b * Math.sinh(u)]; });
+      const X = v.a * Math.cosh(U);
+      return { closed: false, pts: branch(1), more: [branch(-1)], guides: [[[-X, -X * v.b / v.a], [X, X * v.b / v.a]], [[-X, X * v.b / v.a], [X, -X * v.b / v.a]]],
+        facts: 'x\u00b2/a\u00b2 - y\u00b2/b\u00b2 = 1; asymptotes dashed.' }; } },
   star: { label: 'Star', params: [['n', 'Points', 'int', 3, 24, 5], ['R', 'Outer radius', 'len', 1, 300, 30], ['r', 'Inner radius', 'len', 0.5, 300, 12]],
     make: v => ({ closed: true, pts: Array.from({ length: 2 * v.n }, (_, i) => polar(i % 2 ? v.r : v.R, -Math.PI / 2 + Math.PI * i / v.n)) }) },
   spiral: { label: 'Spiral (Archimedean)', params: [['r0', 'Start radius', 'len', 0, 100, 0], ['gap', 'Gap per turn', 'len', 0.5, 100, 5], ['turns', 'Turns', 'num', 0.5, 50, 5]],
     make: v => { const n = Math.ceil(v.turns * 400); return { closed: false,
       pts: Array.from({ length: n + 1 }, (_, i) => { const t = 2 * Math.PI * v.turns * i / n; return polar(v.r0 + v.gap * t / (2 * Math.PI), t); }) }; } },
+  // The path of a taut string unwound from a circle of radius r: x = r (cos t + t sin t), y = r (sin t - t cos t).
+  involute: { label: 'Involute of a circle', params: [['r', 'Circle radius', 'len', 1, 200, 10], ['turns', 'Turns', 'num', 0.1, 10, 1]],
+    make: v => { const T = 2 * Math.PI * v.turns, n = Math.ceil(v.turns * 800);
+      return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [v.r * (Math.cos(t) + t * Math.sin(t)), -v.r * (Math.sin(t) - t * Math.cos(t))]; }),
+        guides: [Array.from({ length: 401 }, (_, i) => polar(v.r, 2 * Math.PI * i / 400))], facts: 'Base circle dashed (the shape of gear teeth).' }; } },
+  // The evolute (centres of curvature) of an ellipse with half axes a and b, shown dashed.
+  evolute: { label: 'Evolute of an ellipse', params: [['a', 'Ellipse half width', 'len', 1, 300, 30], ['b', 'Ellipse half height', 'len', 1, 300, 18]],
+    make: v => { const c = v.a * v.a - v.b * v.b;
+      return { closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [c / v.a * Math.cos(t) ** 3, -c / v.b * Math.sin(t) ** 3]; }),
+        guides: [Array.from({ length: 401 }, (_, i) => { const t = 2 * Math.PI * i / 400; return [v.a * Math.cos(t), v.b * Math.sin(t)]; })],
+        facts: 'The ellipse is dashed.' + (v.a === v.b ? ' A circle\'s evolute is its centre.' : '') }; } },
+  // The path of a point on a rolling circle: x = r (t - sin t), y = r (1 - cos t), rolling along the dashed line.
+  cycloid: { label: 'Cycloid', params: [['r', 'Rolling radius', 'len', 0.5, 100, 6], ['arches', 'Arches', 'int', 1, 10, 2]],
+    make: v => { const T = 2 * Math.PI * v.arches, n = 800 * v.arches, x0 = Math.PI * v.r * v.arches;
+      return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [v.r * (t - Math.sin(t)) - x0, -v.r * (1 - Math.cos(t)) + v.r]; }),
+        guides: [[[-x0, v.r], [x0, v.r]]], facts: 'Each arch is 8 r long.' }; } },
+  // A hanging chain: y = a cosh(x / a), lowest point at the centre.
+  catenary: { label: 'Catenary (hanging chain)', params: [['a', 'Parameter a', 'len', 1, 300, 15], ['X', 'Half span', 'len', 1, 300, 30]],
+    // The span is limited to 20 a, where the sag is already 240 million times a: far off any screen.
+    make: v => { const X = Math.min(v.X, 20 * v.a);
+      return { closed: false, pts: Array.from({ length: N + 1 }, (_, i) => { const x = -X + 2 * X * i / N; return [x, -(v.a * Math.cosh(x / v.a) - v.a)]; }),
+        facts: 'y = a cosh(x/a); sag ' + format(v.a * Math.cosh(X / v.a) - v.a) + '.' + (X < v.X ? ' Half span limited to 20 a.' : '') }; } },
   sine: { label: 'Sine wave', params: [['A', 'Amplitude', 'len', 0.5, 200, 10], ['L', 'Wavelength', 'len', 1, 500, 40], ['cycles', 'Cycles', 'num', 0.5, 50, 2]],
     make: v => { const n = Math.ceil(v.cycles * 400), len = v.L * v.cycles; return { closed: false,
       pts: Array.from({ length: n + 1 }, (_, i) => { const x = len * i / n; return [x - len / 2, -v.A * Math.sin(2 * Math.PI * x / v.L)]; }) }; } },
@@ -513,11 +546,14 @@ const DRAW = {
     const t = state.tap.shapes || { x: w / 2, y: h / 2 };
     if (v.grid) grid(k, w, h, t.x, t.y);
     const s = SHAPES[v.shape].make(shapeValues(v));
+    // Guides (asymptotes, base circles) are dashed; a second branch is drawn like the first.
+    for (const g of s.guides || []) { ctx.setLineDash([1.5 * k, 1.5 * k]); poly(g, k, t.x, t.y, false); ctx.setLineDash([]); }
+    for (const b of s.more || []) poly(b, k, t.x, t.y, false);
     poly(s.pts, k, t.x, t.y, s.closed);
     cross(t.x, t.y, 1.5 * k);
     // The shoelace area is only right for shapes that don't cross themselves.
     const len = pathLength(s.pts, s.closed);
-    return [(s.closed && !s.crosses ? 'Perimeter ' + format(len) + ', area ' + formatArea(pathArea(s.pts)) : 'Length ' + format(len)) + '.',
+    return [(s.closed && !s.crosses ? 'Perimeter ' + format(len) + ', area ' + formatArea(pathArea(s.pts)) : (s.more ? 'Length of each branch ' : 'Length ') + format(len)) + '.',
       s.facts, 'Tap to move it.'].filter(Boolean).join(' ');
   },
 
@@ -716,8 +752,16 @@ function tapAt(ev) {
   state.tap[state.tool] = { x: Math.max(0, Math.min(rect.width, ev.clientX - rect.left)), y: Math.max(0, Math.min(rect.height, ev.clientY - rect.top)) };
   render();
 }
-canvas.addEventListener('pointerdown', ev => { canvas.setPointerCapture(ev.pointerId); tapAt(ev); });
-canvas.addEventListener('pointermove', ev => { if (ev.buttons) tapAt(ev); });
+// A tap or a sideways drag moves the mark. If the browser takes the touch for scrolling, it sends
+// pointercancel, and the mark goes back to where it was before the touch.
+let beforeTouch = null;
+canvas.addEventListener('pointerdown', ev => { beforeTouch = { tool: state.tool, tap: state.tap[state.tool] }; tapAt(ev); });
+canvas.addEventListener('pointermove', ev => { if (ev.buttons && beforeTouch) tapAt(ev); });
+canvas.addEventListener('pointerup', () => { beforeTouch = null; });
+canvas.addEventListener('pointercancel', () => {
+  if (beforeTouch && beforeTouch.tool === state.tool) { state.tap[state.tool] = beforeTouch.tap; render(); }
+  beforeTouch = null;
+});
 window.addEventListener('resize', render);
 
 (async function start() {

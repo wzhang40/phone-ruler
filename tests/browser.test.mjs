@@ -288,7 +288,13 @@ for (const engine of engines) {
         circleRose: m('rose', { R: 30, n: 1, d: 1 }),
         rose3: m('rose', { R: 30, n: 3, d: 1 }),
         rose2: m('rose', { R: 30, n: 2, d: 1 }),
-        spiral: m('spiral', { r0: 0, gap: 5, turns: 5 })
+        spiral: m('spiral', { r0: 0, gap: 5, turns: 5 }),
+        parabola: m('parabola', { f: 10, X: 30 }),
+        hyperbola: m('hyperbola', { a: 10, b: 10, Y: 30 }),
+        involute: m('involute', { r: 10, turns: 1 }),
+        evolute: m('evolute', { a: 30, b: 18 }),
+        cycloid: m('cycloid', { r: 6, arches: 2 }),
+        catenary: m('catenary', { a: 15, X: 30 })
       };
     });
     const near = (x, y, tol, what) => assert.ok(Math.abs(x / y - 1) < tol, `${what}: ${x} vs ${y}`);
@@ -311,6 +317,44 @@ for (const engine of engines) {
     // Archimedean spiral r = b t: length = b/2 [t sqrt(1+t^2) + asinh t], with b = gap / 2 pi.
     const T = 10 * Math.PI, b = 5 / (2 * Math.PI);
     near(r.spiral.len, b / 2 * (T * Math.sqrt(1 + T * T) + Math.asinh(T)), 1e-4, 'spiral length');
+    // Parabola y = x^2/(4f), half width X: length = 2f [p sqrt(1+p^2) + asinh p], p = X/(2f).
+    const p = 30 / 20;
+    near(r.parabola.len, 20 * (p * Math.sqrt(1 + p * p) + Math.asinh(p)), 1e-5, 'parabola length');
+    // Involute of a circle over angle T: length = r T^2 / 2.
+    near(r.involute.len, 10 * (2 * Math.PI) ** 2 / 2, 1e-5, 'involute length');
+    // Evolute of an ellipse: perimeter 4 (a^3 - b^3) / (a b); area 3 pi c^2 / (8 a b) with c = a^2 - b^2.
+    near(r.evolute.len, 4 * (30 ** 3 - 18 ** 3) / (30 * 18), 1e-5, 'evolute perimeter');
+    near(r.evolute.area, 3 * Math.PI * (30 ** 2 - 18 ** 2) ** 2 / (8 * 30 * 18), 1e-5, 'evolute area');
+    // Each cycloid arch is 8 r long.
+    near(r.cycloid.len, 2 * 8 * 6, 1e-5, 'cycloid length');
+    // Catenary: length = 2 a sinh(X / a).
+    near(r.catenary.len, 2 * 15 * Math.sinh(2), 1e-5, 'catenary length');
+    // Hyperbola branch x = a cosh u, y = b sinh u: with a = b the speed is a sqrt(cosh 2u), integrated separately here.
+    const U = Math.asinh(3), f = u => 10 * Math.sqrt(Math.cosh(2 * u)); let sum = 0; const m = 20000;
+    for (let i = 0; i <= m; i++) sum += f(-U + 2 * U * i / m) * (i === 0 || i === m ? 1 : i % 2 ? 4 : 2);
+    near(r.hyperbola.len, sum * 2 * U / m / 3, 1e-5, 'hyperbola branch length');
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': a drawing taller than the screen can still be scrolled', { skip: firefox }, async () => {
+    // Touches on the drawing must be allowed to scroll the page up and down (touch-action: pan-y);
+    // "none" trapped the page under the size gauge and the bank card on a phone.
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('ruler')).touchAction), 'pan-y');
+    await page.selectOption('#tool', 'fasteners');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight));
+    // A touch the browser turns into a scroll leaves the compass centre where it was.
+    await page.selectOption('#tool', 'compass');
+    await page.mouse.click(50, 60);
+    await page.evaluate(() => {
+      const c = document.getElementById('ruler');
+      c.dispatchEvent(new PointerEvent('pointerdown', { clientX: 200, clientY: 200, buttons: 1, bubbles: true }));
+      c.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+    });
+    assert.deepEqual(await page.evaluate(() => state.tap.compass), { x: 50, y: 60 });
     assert.deepEqual(problems, []);
     await ctx.close();
   });

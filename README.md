@@ -10,7 +10,7 @@ All tools share the screen scale (below) and the unit (mm, cm or inch).
 - **Set square:** a 45-45-90 or 30-60-90 triangle with its right angle in the top-left corner, so both legs lie along the real screen edges, with ticks on both legs. Long leg 10 to 400 mm.
 - **Protractor:** a half circle with a mark every degree, as large as the page allows. Put the centre mark on a corner and tap to set the arm; it reads the angle both ways round.
 - **Compass:** a circle of a typed radius (0.5 to 400 mm) with its diameter, circumference and area. Tap to move the centre. Optional 10 mm grid.
-- **Shapes and curves:** regular polygon, rectangle with rounded corners, ellipse, star, Archimedean spiral, sine wave, Lissajous curve, rose curve and superellipse, with typed sizes. Each shows its length (or perimeter and area, for shapes that don't cross themselves). Tap to move it. Optional 10 mm grid.
+- **Shapes and curves:** regular polygon, rectangle with rounded corners, ellipse, parabola (with its focus), hyperbola (both branches and asymptotes), star, Archimedean spiral, involute of a circle, evolute of an ellipse, cycloid, catenary, sine wave, Lissajous curve, rose curve and superellipse, with typed sizes. Each shows its length (or perimeter and area, for shapes that don't cross themselves). Tap to move it. Optional 10 mm grid.
 - **Nuts, bolts and washers:** metric sizes M1.6 to M36 (hex nuts, hex bolt heads, washers, socket head cap screws, top and side views) and inch UNC sizes 1/4" to 1" (hex nuts), plus a size gauge (a circle per thread diameter, to identify a bolt by its end) and a thread pitch comb.
 
 **Live page:** https://wzhang40.github.io/phone-ruler/
@@ -38,6 +38,8 @@ Browsers don't say how big a pixel is. But each device's spec sheet gives its pa
 - **Browser zoom must be 100%, and no pinch zoom.** The page warns when the page is pinch-zoomed or narrower than the screen (browser zoom, split view, Stage Manager), but it can't always tell zoom from a narrow window.
 - **Accuracy:** the spec sheets round pixels per inch to a whole number, so the panel width is known to about 0.1%; `screen.width` is a whole number of CSS pixels, which on Android adds up to about 0.3%. Over 60 mm that is under 0.3 mm. These are expected values, not measurements; see "What has been checked".
 - **Fine adjustment:** 90% to 110%. It is not saved; it resets when the page is reloaded. Tool settings are not saved either.
+- **Touching the drawing:** a tap or a sideways drag moves the mark, centre or arm; an up-and-down swipe scrolls the page instead.
+- **Catenary half span is limited to 20 times a** (beyond that the curve is millions of times taller than the screen).
 - **Drawings are limited by the screen.** A shape larger than the page is cut off; a set square longer than the screen is wider than the page (the page says so).
 - **Fastener sizes are nominal** (the basic or maximum size in the standard), not measured parts. Real parts vary within the standard's tolerances, usually by less than 0.5 mm, and other standards (such as DIN 934 nuts, with 17 mm across flats for M10 where ISO 4032 has 16 mm) differ.
 - **Curve lengths and areas are computed from 2,000 or more points along the curve,** and checked against exact formulas in the tests (to 0.01% or better).
@@ -149,7 +151,8 @@ Inch, UNC threads per inch (ASME B1.1) and finished hex nuts (ASME B18.2.2), bas
 | Every tool, shape, fastener part and size draws without errors, in mm and inch | Tested automatically |
 | Number fields convert units, clamp to their limits and ignore bad input | Tested automatically |
 | Protractor angles and compass centre follow taps | Tested automatically |
-| Shape perimeters and areas match exact formulas (polygon, rounded rectangle, ellipse, star, superellipse, rose, spiral) | Tested automatically |
+| Shape perimeters and areas match exact formulas (polygon, rounded rectangle, ellipse, star, superellipse, rose, spiral, parabola, hyperbola, involute, evolute, cycloid, catenary) | Tested automatically |
+| A drawing taller than the screen can be scrolled past (vertical swipes on it scroll the page) | Tested automatically (the CSS setting and the cancelled-touch handling); a phone user reported the page stuck before this fix, 15 December 2026 |
 | Fastener data is self-consistent (nut wider than thread, washer hole larger than thread, and so on) and matches the tables above | Tested automatically; values copied from published tables, not from the standards' own text |
 | The ruler matches a real ruler on a real device | **Not yet checked by hand.** Expected from the data; please report results |
 
