@@ -2,7 +2,7 @@
 
 A ruler at true physical size along the width of the screen (parallel to the address bar) on iPhone, iPad and Google Pixel devices. One self-contained HTML file: no downloads, no storage, no network.
 
-**Live page:** https://wzhang40.github.io/phone-ruler/ (after publishing)
+**Live page:** https://wzhang40.github.io/phone-ruler/
 
 ## How to use it
 
