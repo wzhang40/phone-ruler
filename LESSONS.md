@@ -4,3 +4,4 @@
 - **Divide CSS pixels by millimetres of the whole screen, not by a pixel density.** Display Zoom and Android display-size settings change CSS pixels per inch but not `screen.width` / panel width.
 - **Playwright's `setViewportSize` also changes `screen.width` in Chromium**, so a "page narrower than the screen" test must set `viewport` and `screen` separately when the context is created. **(general)**
 - **Playwright's touch emulation reports `maxTouchPoints` = 1**, while an iPad reports 5; tests that detect iPads must set it. **(general)**
+- **WebKit rounds pointer positions to whole CSS pixels**, while Chromium keeps fractions; tests that tap a computed position should tap a whole pixel. **(general)**

@@ -144,13 +144,14 @@ for (const engine of engines) {
     const problems = [];
     const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
     const k = (await info(page)).k;
-    // A tap 50 mm from the left edge reads 50 mm, 5 cm and 1.969 in.
-    await page.mouse.click(50 * k, 10);
+    // A tap about 50 mm from the left edge. WebKit rounds pointer positions to whole CSS pixels,
+    // so tap on a whole pixel (302 px = 50.03 mm) and read 50.0 mm, 5.00 cm and 1.970 in.
+    await page.mouse.click(Math.round(50 * k), 10);
     assert.equal(await page.textContent('#reading'), 'Mark at 50.0 mm');
     await page.check('input[value=cm]');
     assert.equal(await page.textContent('#reading'), 'Mark at 5.00 cm');
     await page.check('input[value=in]');
-    assert.equal(await page.textContent('#reading'), 'Mark at 1.969 in');
+    assert.equal(await page.textContent('#reading'), 'Mark at 1.970 in');
     // The canvas is 20 mm tall, drawn at full device resolution.
     const c = await page.evaluate(() => { const c = document.getElementById('ruler'); return [c.getBoundingClientRect().height, c.width, c.clientWidth]; });
     assert.equal(c[0], Math.round(20 * k) + 2); // 2 px spare below the ticks
