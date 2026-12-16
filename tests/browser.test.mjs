@@ -405,7 +405,13 @@ for (const engine of engines) {
         involute: m('involute', { r: 10, turns: 1 }),
         evolute: m('evolute', { a: 30, b: 18 }),
         cycloid: m('cycloid', { r: 6, arches: 2 }),
-        catenary: m('catenary', { a: 15, X: 30 })
+        catenary: m('catenary', { a: 15, X: 30 }),
+        logspiral: m('logspiral', { a: 1, b: 0.15, turns: 3 }),
+        golden: m('golden', { a: 0.5, turns: 2 }),
+        clothoid: m('clothoid', { A: 20, L: 30 }),
+        // A clothoid's end point, against the Fresnel integrals by a much finer sum.
+        clothoidEnd: (() => { const p = SHAPES.clothoid.make({ A: 20, L: 30 }).pts.slice(-1)[0]; let x = 0, y = 0; const n = 200000, ds = 30 / n;
+          for (let i = 0; i < n; i++) { const u = (i + 0.5) * ds, t = u * u / 800; x += Math.cos(t) * ds; y += Math.sin(t) * ds; } return [p[0], -p[1], x, y]; })()
       };
     });
     const near = (x, y, tol, what) => assert.ok(Math.abs(x / y - 1) < tol, `${what}: ${x} vs ${y}`);
@@ -440,6 +446,13 @@ for (const engine of engines) {
     near(r.cycloid.len, 2 * 8 * 6, 1e-5, 'cycloid length');
     // Catenary: length = 2 a sinh(X / a).
     near(r.catenary.len, 2 * 15 * Math.sinh(2), 1e-5, 'catenary length');
+    // Logarithmic spiral r = a e^(b t): length = sqrt(1 + b^2) / b x (R - a). The golden spiral has b = 2 ln(phi) / pi.
+    near(r.logspiral.len, Math.sqrt(1 + 0.0225) / 0.15 * (Math.exp(2 * Math.PI * 0.15 * 3) - 1), 1e-5, 'logarithmic spiral length');
+    const phi = (1 + Math.sqrt(5)) / 2, bg = 2 * Math.log(phi) / Math.PI;
+    near(r.golden.len, Math.sqrt(1 + bg * bg) / bg * 0.5 * (phi ** 8 - 1), 1e-5, 'golden spiral length');
+    near(r.clothoid.len, 30, 1e-6, 'clothoid length');
+    near(r.clothoidEnd[0], r.clothoidEnd[2], 1e-6, 'clothoid end x');
+    near(r.clothoidEnd[1], r.clothoidEnd[3], 1e-6, 'clothoid end y');
     // Hyperbola branch x = a cosh u, y = b sinh u: with a = b the speed is a sqrt(cosh 2u), integrated separately here.
     const U = Math.asinh(3), f = u => 10 * Math.sqrt(Math.cosh(2 * u)); let sum = 0; const m = 20000;
     for (let i = 0; i <= m; i++) sum += f(-U + 2 * U * i / m) * (i === 0 || i === m ? 1 : i % 2 ? 4 : 2);

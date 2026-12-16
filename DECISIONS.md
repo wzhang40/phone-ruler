@@ -80,3 +80,9 @@
 - **Options:** show every representation's fields at once (too many fields for a phone); keep separate values per representation and sync them (easy to get out of step); keep one set of params and work every representation out of it.
 - **Decision:** one set of params per shape; a "Described by" menu picks the representation whose fields are shown, and those fields are linked to the params rather than stored. The formula is drawn at the top, the dimension lines show the chosen fields, and the reading lists all values. Ellipses follow the math convention a >= b so that e and c are defined. The compass gets the same treatment (r, d, C, A), with a starting radius of 20 mm so it fits every screen.
 - **Trade-offs:** only one representation's fields are editable at a time; a value that would push a param past its limit is clamped, and the field then shows the value actually used.
+
+## D15. More spirals: logarithmic, golden, clothoid (2026-12-16)
+- **Context:** Z asked whether other spirals make sense on a true-size page.
+- **Options:** only curves whose size matters (Archimedean coils); add scale-free curves too.
+- **Decision:** add the logarithmic spiral (by b, growth per turn, pitch angle or outer radius), the golden spiral (its special case, growing by phi every quarter turn) and the clothoid (by A, length and end radius). A log spiral looks the same at every scale, but its start radius a still gives it a real size; the clothoid is a real engineering curve (road and rail easements). The Archimedean spiral's gap is noted as the thickness of a wound coil.
+- **Trade-offs:** the clothoid is limited to two turns, beyond which it only winds round its end point.

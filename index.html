@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VR/nSRf89HHUcH93qu4SzITWdAFCzW8KI3bbiCAfhXc='; style-src 'sha256-D/GhmyoQKoP0QuhGNBp0iWVz1p0+x9QKGDfxv6WLurU='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZlJJvA6vgG7ZAItqF4+fEVQuxisrS+3SMyMzoMYRTFA='; style-src 'sha256-D/GhmyoQKoP0QuhGNBp0iWVz1p0+x9QKGDfxv6WLurU='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Phone Ruler</title>
@@ -282,7 +282,8 @@ const polar = (r, t) => [r * Math.cos(t), r * Math.sin(t)];
 const N = 2000; // points along a curve: under 0.01% length error for the sizes allowed
 
 // Symbols used in formulas and labels (the file stays ASCII, so they are written as escapes).
-const SQ = '\u00b2', CUBE = '\u00b3', PI_S = '\u03c0', ROOT = '\u221a', MINUS = '\u2212', THETA = '\u03b8', LAMBDA = '\u03bb', DELTA = '\u03b4', PM = '\u00b1', LE = '\u2264', SUB0 = '\u2080', SUPN = '\u207f', ELL = '\u2113';
+const SQ = '\u00b2', CUBE = '\u00b3', PI_S = '\u03c0', ROOT = '\u221a', MINUS = '\u2212', THETA = '\u03b8', LAMBDA = '\u03bb', DELTA = '\u03b4', PM = '\u00b1', LE = '\u2264', SUB0 = '\u2080', SUPN = '\u207f', ELL = '\u2113', PSI = '\u03c8', PHI_S = '\u03c6', INT = '\u222b';
+const PHI = (1 + Math.sqrt(5)) / 2;   // the golden ratio
 // A plain number for unitless values such as e or a ratio.
 const num = (x, d) => String(+x.toFixed(d === undefined ? 3 : d));
 
@@ -363,9 +364,52 @@ const SHAPES = {
       { id: 'R', label: 'Outer radius R', fields: ['r0', ['R', 'Outer radius R', 'len', 0.25, 5100], 'turns'],
         from: s => ({ R: s.r0 + s.gap * s.turns }), to: (f, s) => ({ gap: (f.R - s.r0) / s.turns }) }],
     formula: () => 'r = r' + SUB0 + ' + g' + THETA + '/(2' + PI_S + '), 0 ' + LE + ' ' + THETA + ' ' + LE + ' 2' + PI_S + 'N, R = r' + SUB0 + ' + gN',
-    also: s => 'r' + SUB0 + ' = ' + format(s.r0) + ', g = ' + format(s.gap) + ', N = ' + num(s.turns) + ', R = ' + format(s.r0 + s.gap * s.turns),
+    also: s => 'r' + SUB0 + ' = ' + format(s.r0) + ', g = ' + format(s.gap) + ', N = ' + num(s.turns) + ', R = ' + format(s.r0 + s.gap * s.turns) +
+      '; a tape, sheet or wire wound tightly into a coil follows this spiral, with g its thickness',
     make: s => { const n = Math.ceil(s.turns * 400); return { closed: false,
       pts: Array.from({ length: n + 1 }, (_, i) => { const t = 2 * Math.PI * s.turns * i / n; return polar(s.r0 + s.gap * t / (2 * Math.PI), t); }) }; } },
+  // r = a e^(b theta): every turn is the last one scaled by G = e^(2 pi b), and the curve crosses every
+  // radius at the same angle (90 degrees minus the pitch angle psi, where tan psi = b).
+  logspiral: { label: 'Logarithmic spiral', params: [['a', 'Start radius a', 'len', 0.5, 100, 1], ['b', 'Growth rate b', 'num', 0.01, 2, 0.15], ['turns', 'Turns N', 'num', 0.5, 20, 3]],
+    reps: [{ id: 'b', label: 'Growth rate b', fields: ['a', 'b', 'turns'] },
+      { id: 'G', label: 'Growth per turn G', fields: ['a', ['G', 'Growth per turn G', 'num', 1.07, 286000], 'turns'], from: s => ({ G: Math.exp(2 * Math.PI * s.b) }), to: f => ({ b: Math.log(f.G) / (2 * Math.PI) }) },
+      { id: 'psi', label: 'Pitch angle ' + PSI, fields: ['a', ['psi', 'Pitch angle ' + PSI + ' (degrees)', 'num', 0.58, 63.4], 'turns'],
+        from: s => ({ psi: Math.atan(s.b) * 180 / Math.PI }), to: f => ({ b: Math.tan(f.psi * Math.PI / 180) }) },
+      { id: 'R', label: 'Outer radius R', fields: ['a', 'b', ['R', 'Outer radius R', 'len', 0.5, 1e9]], from: s => ({ R: s.a * Math.exp(2 * Math.PI * s.b * s.turns) }),
+        to: (f, s) => ({ turns: Math.log(f.R / s.a) / (2 * Math.PI * s.b) }) }],
+    formula: () => 'r = a e^(b' + THETA + '), 0 ' + LE + ' ' + THETA + ' ' + LE + ' 2' + PI_S + 'N; G = e^(2' + PI_S + 'b), tan ' + PSI + ' = b, R = aG^N',
+    also: s => 'a = ' + format(s.a) + ', b = ' + num(s.b) + ', G = ' + num(Math.exp(2 * Math.PI * s.b)) + ', ' + PSI + ' = ' + deg(Math.atan(s.b) * 180 / Math.PI) +
+      ', N = ' + num(s.turns) + ', R = ' + format(s.a * Math.exp(2 * Math.PI * s.b * s.turns)) + '; it looks the same at every scale (shells, galaxies, cutters)',
+    make: s => logSpiral(s.a, s.b, s.turns) },
+  // The golden spiral is the logarithmic spiral that grows by phi = (1 + sqrt 5) / 2 every quarter turn.
+  golden: { label: 'Golden spiral', params: [['a', 'Start radius a', 'len', 0.2, 100, 0.5], ['turns', 'Turns N', 'num', 0.25, 10, 2]],
+    reps: [{ id: 'N', label: 'Turns N', fields: ['a', 'turns'] },
+      { id: 'R', label: 'Outer radius R', fields: ['a', ['R', 'Outer radius R', 'len', 0.2, 1e10]], from: s => ({ R: s.a * PHI ** (4 * s.turns) }), to: (f, s) => ({ turns: Math.log(f.R / s.a) / (4 * Math.log(PHI)) }) }],
+    formula: () => 'r = a ' + PHI_S + '^(2' + THETA + '/' + PI_S + '), ' + PHI_S + ' = (1 + ' + ROOT + '5)/2, 0 ' + LE + ' ' + THETA + ' ' + LE + ' 2' + PI_S + 'N, R = a' + PHI_S + '^(4N)',
+    also: s => 'a = ' + format(s.a) + ', N = ' + num(s.turns) + ', R = ' + format(s.a * PHI ** (4 * s.turns)) + '; ' + PHI_S + ' = ' + num(PHI, 4) + ', so it grows ' + num(PHI, 3) + ' times every quarter turn',
+    make: s => logSpiral(s.a, 2 * Math.log(PHI) / Math.PI, s.turns) },
+  // The clothoid (Euler spiral): its curvature grows in step with the length s along it, 1/radius = s / A^2.
+  // Roads and railways use it to ease from straight into a curve. x and y are integrals with no closed
+  // form, added up in small steps with Simpson's rule.
+  clothoid: { label: 'Clothoid (Euler spiral)', params: [['A', 'Clothoid parameter A', 'len', 1, 300, 20], ['L', 'Length L', 'len', 1, 600, 30]],
+    // Beyond two turns (L^2 / 2A^2 = 4 pi) it only winds tighter round its end point.
+    fix: s => ({ L: Math.min(s.L, s.A * Math.sqrt(8 * Math.PI)) }),
+    reps: [{ id: 'AL', label: 'A and length L', fields: ['A', 'L'] },
+      { id: 'RL', label: 'End radius R and length L', fields: [['R', 'End radius R', 'len', 0.0016, 90000], 'L'], from: s => ({ R: s.A * s.A / s.L }), to: (f, s) => ({ A: Math.sqrt(f.R * s.L) }) },
+      { id: 'AR', label: 'A and end radius R', fields: ['A', ['R', 'End radius R', 'len', 0.0016, 90000]], from: s => ({ R: s.A * s.A / s.L }), to: (f, s) => ({ L: s.A * s.A / f.R }) }],
+    formula: () => '1/r = s/A' + SQ + ', x = ' + INT + 'cos(s' + SQ + '/2A' + SQ + ')ds, y = ' + INT + 'sin(s' + SQ + '/2A' + SQ + ')ds, 0 ' + LE + ' s ' + LE + ' L; R = A' + SQ + '/L',
+    also: s => 'A = ' + format(s.A) + ', L = ' + format(s.L) + ', R = ' + format(s.A * s.A / s.L) + ', turned ' + deg(s.L * s.L / (2 * s.A * s.A) * 180 / Math.PI) + ' at the end',
+    make: s => {
+      const n = N, ds = s.L / n, ang = u => u * u / (2 * s.A * s.A), pts = [[0, 0]];
+      let x = 0, y = 0;
+      for (let i = 0; i < n; i++) {
+        const u0 = i * ds, um = u0 + ds / 2, u1 = u0 + ds;
+        x += ds / 6 * (Math.cos(ang(u0)) + 4 * Math.cos(ang(um)) + Math.cos(ang(u1)));
+        y += ds / 6 * (Math.sin(ang(u0)) + 4 * Math.sin(ang(um)) + Math.sin(ang(u1)));
+        pts.push([x, -y]);
+      }
+      return { closed: false, pts };
+    } },
   // The path of a taut string unwound from a circle of radius r: x = r (cos t + t sin t), y = r (sin t - t cos t).
   involute: { label: 'Involute of a circle', params: [['r', 'Base radius r', 'len', 1, 200, 6], ['turns', 'Turns N', 'num', 0.1, 10, 1]],
     reps: [{ id: 'N', label: 'Turns N', fields: ['r', 'turns'] },
@@ -429,6 +473,11 @@ const SHAPES = {
     make: s => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N, c = Math.cos(t), sn = Math.sin(t);
       return [s.a * Math.sign(c) * Math.pow(Math.abs(c), 2 / s.e), s.b * Math.sign(sn) * Math.pow(Math.abs(sn), 2 / s.e)]; }) }) }
 };
+// A logarithmic spiral r = a e^(b t) for N turns, as points.
+function logSpiral(a, b, turns) {
+  const n = Math.ceil(turns * 1600);   // 1600 points a turn: length error under 1 in a million
+  return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = 2 * Math.PI * turns * i / n; return polar(a * Math.exp(b * t), t); }) };
+}
 // The catenary parameter a for a half span X and sag d: d = a (cosh(X/a) - 1) falls as a grows,
 // so it is found by halving the interval (on a log scale) 200 times.
 function catenaryA(X, d) {
@@ -482,6 +531,13 @@ const DIMS = {
   spiral: (s, rep) => { const m = Math.floor(s.turns);
     if (rep === 'R') { const R = s.r0 + s.gap * s.turns, p = polar(R, 2 * Math.PI * s.turns); return [[0, 0, p[0], p[1], 'R', R]]; }
     return (s.r0 > 0 ? [[0, 0, s.r0, 0, 'r' + SUB0, s.r0]] : []).concat(m >= 1 ? [[s.r0 + s.gap * (m - 1), 0, s.r0 + s.gap * m, 0, 'g', s.gap]] : []); },
+  logspiral: (s, rep) => { const R = s.a * Math.exp(2 * Math.PI * s.b * s.turns), p = polar(R, 2 * Math.PI * s.turns);
+    return [[0, 0, s.a, 0, 'a', s.a]].concat(rep === 'R' ? [[0, 0, p[0], p[1], 'R', R]] : []); },
+  golden: (s, rep) => { const R = s.a * PHI ** (4 * s.turns), p = polar(R, 2 * Math.PI * s.turns);
+    return [[0, 0, s.a, 0, 'a', s.a]].concat(rep === 'R' ? [[0, 0, p[0], p[1], 'R', R]] : []); },
+  // The end radius, drawn from the end along the curve's normal to its centre of curvature.
+  clothoid: s => { const c = SHAPES.clothoid.make(s).pts, e = c[c.length - 1], t = s.L * s.L / (2 * s.A * s.A), R = s.A * s.A / s.L;
+    return [[e[0], e[1], e[0] - R * Math.sin(t), e[1] - R * Math.cos(t), 'R', R]]; },
   involute: (s, rep) => { const T = 2 * Math.PI * s.turns, p = [s.r * (Math.cos(T) + T * Math.sin(T)), -s.r * (Math.sin(T) - T * Math.cos(T))];
     return [[0, 0, s.r, 0, 'r', s.r]].concat(rep === 'R' ? [[0, 0, p[0], p[1], 'R', Math.hypot(p[0], p[1])]] : []); },
   evolute: s => [[0, 0, s.a, 0, 'a', s.a], [0, 0, 0, -s.b, 'b', s.b]],
