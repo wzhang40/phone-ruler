@@ -62,3 +62,9 @@
 - **Options:** keep 0 at the screen edge and warn; inset every drawing by a fixed margin; read per-model bezel and curve sizes (no reliable published data).
 - **Decision:** every tool draws inside a frame that starts 5 mm inside the display's safe area (CSS `env(safe-area-inset-*)`), or 8 mm on models marked `curved` (Pixel 6 Pro, 7 Pro; an estimate of the curved strip). A 0 line is drawn there and the margins are grey. The scale is unchanged. Instructions say to gently place clean objects or hold them just above, lined up with the 0 line. A test rejects "left edge of the screen" and placing wording without "gently".
 - **Trade-offs:** 10 to 16 mm less drawing width. The 8 mm curved margin is an estimate, stated in the README.
+
+## D12. Round parts show end and side views; shapes start small enough to fit (2026-12-16)
+- **Context:** Z asked for both a top (end) view and a side view of wires, pipes and similar parts, suggesting the circle with two parallel lines from it, and for shape defaults that fit the drawing.
+- **Options:** separate end and side drawings; Z's combined drawing; for shapes, scale the drawing to fit (it would no longer be true size) or choose smaller default sizes.
+- **Decision:** the combined drawing: a circle, and two lines from its sides running down, d apart. Batteries, coins and button cells show their full length or thickness between two cross lines; wires, drills and pipes are cut off after 10 mm. Shapes keep true size: defaults were reduced so every drawing, labels included, is at most 40 mm wide (the narrowest listed drawing is 47.6 mm, iPhone 12 and 13 mini), and the drawing height grows to fit.
+- **Trade-offs:** long batteries make tall cards (the page scrolls). A typed size larger than the screen is still cut off, which the README states.

@@ -284,6 +284,34 @@ for (const engine of engines) {
     await ctx.close();
   });
 
+  test(engine + ': every shape fits the narrowest drawing with its default settings', { skip: firefox }, async () => {
+    const d = DEVICES.find(x => x.name.startsWith('iPhone SE'));
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    await page.selectOption('#tool', 'shapes');
+    const bad = await page.evaluate(() => {
+      const out = [], k = pxPerMm(), w = frame(k).w;
+      // The narrowest drawing of any listed screen, in mm: its short side less both margins.
+      const minW = Math.min(...DEVICES.map(x => Math.min(...x.px) / x.ppi * MM_PER_INCH - 2 * (x.curved ? CURVED_EDGE_MM : EDGE_MM)));
+      for (const unit of ['mm', 'in']) {
+        state.unit = unit;
+        for (const name of Object.keys(SHAPES)) {
+          state.values.shapes = { shape: name }; state.tap.shapes = null;
+          const v = values('shapes'); render();
+          const bx = shapeBox(v, k), h = canvasHeight(k, w);
+          if (bx[2] - bx[0] > minW - 2) out.push(unit + ' ' + name + ': ' + (bx[2] - bx[0]).toFixed(1) + ' mm wide, narrowest drawing ' + minW.toFixed(1));
+          // As drawn here: centred, and inside the drawing.
+          const x0 = w / 2 - (bx[2] - bx[0]) / 2 * k, y0 = h / 2 - (bx[3] - bx[1]) / 2 * k;
+          if (x0 < 0 || y0 < 0) out.push(unit + ' ' + name + ': outside the drawing on iPhone SE');
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
   test(engine + ': shape perimeters and areas match their formulas', { skip: firefox }, async () => {
     const problems = [];
     const { ctx, page } = await openPage(browser, { context: {} }, problems);
@@ -450,7 +478,12 @@ for (const engine of engines) {
         if (it.kind === 'swatch' || it.kind === 'pins') continue;
         const want = it.kind === 'rect' ? it.w : it.d;
         if (Math.abs(bw / k - want) > 1e-9) out.push(it.note + ': drawn ' + bw / k);
-        if (it.kind === 'cell' && Math.abs(bh / k - it.h) > 1e-9) out.push(it.note + ': height ' + bh / k);
+        // A round part's end view is d across and its side view runs len below it; a closed part's len is its
+        // length or thickness from the note.
+        if (it.kind === 'rod' && Math.abs(bh / k - it.d - it.len) > 1e-9) out.push(it.note + ': height ' + bh / k);
+        const along = /([\d.]+) mm (long|thick)/.exec(it.note);
+        if (it.kind === 'rod' && it.closed !== !!along) out.push(it.note + ': closed ' + it.closed);
+        if (along && Number(along[1]) !== it.len) out.push(it.note + ': side view ' + it.len);
         // The note's own numbers: "W x H mm" (or "W x T x H mm") for flat items, "D mm across" or "D mm outside" for round ones.
         const box = /([\d.]+) x ([\d.]+)(?: x ([\d.]+))? mm/.exec(it.note), round = /([\d.]+) mm (across|outside)/.exec(it.note);
         if (it.kind === 'rect' && box && (Number(box[1]) !== it.w || Number(box[3] || box[2]) !== it.h)) out.push(it.note + ': note says ' + box[0]);

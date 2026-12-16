@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-z24v54HAbAbT+oDrFhUgYG+iscvXTrum8aW9TcWuLiM='; style-src 'sha256-D/GhmyoQKoP0QuhGNBp0iWVz1p0+x9QKGDfxv6WLurU='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Gb0BwkZyZCmbxQnuH4RmHzOTEykMSOlBqYp1ul2Gkqg='; style-src 'sha256-D/GhmyoQKoP0QuhGNBp0iWVz1p0+x9QKGDfxv6WLurU='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Phone Ruler</title>
@@ -283,71 +283,71 @@ const N = 2000; // points along a curve: under 0.01% length error for the sizes 
 
 // Each shape returns { pts, closed } in mm around (0, 0), plus optional exact facts.
 const SHAPES = {
-  polygon: { label: 'Regular polygon', params: [['n', 'Sides', 'int', 3, 24, 6], ['R', 'Corner radius', 'len', 1, 300, 25]],
+  polygon: { label: 'Regular polygon', params: [['n', 'Sides', 'int', 3, 24, 6], ['R', 'Corner radius', 'len', 1, 300, 20]],
     make: v => ({ closed: true, pts: Array.from({ length: v.n }, (_, i) => polar(v.R, -Math.PI / 2 + 2 * Math.PI * i / v.n)),
       facts: 'Side ' + format(2 * v.R * Math.sin(Math.PI / v.n)) + ', inner radius ' + format(v.R * Math.cos(Math.PI / v.n)) +
         ', each angle ' + deg(180 - 360 / v.n) + '.' }) },
-  rectangle: { label: 'Rectangle', params: [['w', 'Width', 'len', 1, 500, 50], ['h', 'Height', 'len', 1, 500, 30], ['r', 'Corner radius', 'len', 0, 250, 0]],
+  rectangle: { label: 'Rectangle', params: [['w', 'Width', 'len', 1, 500, 36], ['h', 'Height', 'len', 1, 500, 24], ['r', 'Corner radius', 'len', 0, 250, 0]],
     make: v => {
       const r = Math.min(v.r, v.w / 2, v.h / 2), pts = [];
       const corners = [[v.w / 2 - r, -v.h / 2 + r, -Math.PI / 2], [v.w / 2 - r, v.h / 2 - r, 0], [-v.w / 2 + r, v.h / 2 - r, Math.PI / 2], [-v.w / 2 + r, -v.h / 2 + r, Math.PI]];
       for (const [cx, cy, a0] of corners) for (let i = 0; i <= 100; i++) { const p = polar(r, a0 + Math.PI / 2 * i / 100); pts.push([cx + p[0], cy + p[1]]); }
       return { closed: true, pts, facts: r < v.r ? 'Corner radius limited to ' + format(r) + '.' : '' };
     } },
-  ellipse: { label: 'Ellipse', params: [['a', 'Half width', 'len', 1, 300, 30], ['b', 'Half height', 'len', 1, 300, 18]],
+  ellipse: { label: 'Ellipse', params: [['a', 'Half width', 'len', 1, 300, 20], ['b', 'Half height', 'len', 1, 300, 12]],
     make: v => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [v.a * Math.cos(t), v.b * Math.sin(t)]; }) }) },
   // Opening upwards from the vertex at the centre: y = x^2 / (4 f), where f is the focal length.
-  parabola: { label: 'Parabola', params: [['f', 'Focal length', 'len', 0.5, 300, 10], ['X', 'Half width', 'len', 1, 300, 30]],
+  parabola: { label: 'Parabola', params: [['f', 'Focal length', 'len', 0.5, 300, 5], ['X', 'Half width', 'len', 1, 300, 20]],
     make: v => ({ closed: false, pts: Array.from({ length: N + 1 }, (_, i) => { const x = -v.X + 2 * v.X * i / N; return [x, -x * x / (4 * v.f)]; }),
       guides: [[[-1, -v.f], [1, -v.f]]], facts: 'y = x\u00b2 / ' + format(4 * v.f) + '; the focus is the short dash.' }) },
   // x^2/a^2 - y^2/b^2 = 1, both branches, as x = a cosh u, y = b sinh u, with dashed asymptotes y = +-(b/a) x.
-  hyperbola: { label: 'Hyperbola', params: [['a', 'Half gap', 'len', 0.5, 300, 10], ['b', 'Slope height', 'len', 0.5, 300, 10], ['Y', 'Half height', 'len', 1, 300, 30]],
+  hyperbola: { label: 'Hyperbola', params: [['a', 'Half gap', 'len', 0.5, 300, 5], ['b', 'Slope height', 'len', 0.5, 300, 5], ['Y', 'Half height', 'len', 1, 300, 12]],
     make: v => { const U = Math.asinh(v.Y / v.b), branch = sx => Array.from({ length: N + 1 }, (_, i) => { const u = -U + 2 * U * i / N; return [sx * v.a * Math.cosh(u), v.b * Math.sinh(u)]; });
       const X = v.a * Math.cosh(U);
       return { closed: false, pts: branch(1), more: [branch(-1)], guides: [[[-X, -X * v.b / v.a], [X, X * v.b / v.a]], [[-X, X * v.b / v.a], [X, -X * v.b / v.a]]],
         facts: 'x\u00b2/a\u00b2 - y\u00b2/b\u00b2 = 1; asymptotes dashed.' }; } },
-  star: { label: 'Star', params: [['n', 'Points', 'int', 3, 24, 5], ['R', 'Outer radius', 'len', 1, 300, 30], ['r', 'Inner radius', 'len', 0.5, 300, 12]],
+  star: { label: 'Star', params: [['n', 'Points', 'int', 3, 24, 5], ['R', 'Outer radius', 'len', 1, 300, 20], ['r', 'Inner radius', 'len', 0.5, 300, 8]],
     make: v => ({ closed: true, pts: Array.from({ length: 2 * v.n }, (_, i) => polar(i % 2 ? v.r : v.R, -Math.PI / 2 + Math.PI * i / v.n)) }) },
-  spiral: { label: 'Spiral (Archimedean)', params: [['r0', 'Start radius', 'len', 0, 100, 0], ['gap', 'Gap per turn', 'len', 0.5, 100, 5], ['turns', 'Turns', 'num', 0.5, 50, 5]],
+  spiral: { label: 'Spiral (Archimedean)', params: [['r0', 'Start radius', 'len', 0, 100, 0], ['gap', 'Gap per turn', 'len', 0.5, 100, 4], ['turns', 'Turns', 'num', 0.5, 50, 4]],
     make: v => { const n = Math.ceil(v.turns * 400); return { closed: false,
       pts: Array.from({ length: n + 1 }, (_, i) => { const t = 2 * Math.PI * v.turns * i / n; return polar(v.r0 + v.gap * t / (2 * Math.PI), t); }) }; } },
   // The path of a taut string unwound from a circle of radius r: x = r (cos t + t sin t), y = r (sin t - t cos t).
-  involute: { label: 'Involute of a circle', params: [['r', 'Circle radius', 'len', 1, 200, 10], ['turns', 'Turns', 'num', 0.1, 10, 1]],
+  involute: { label: 'Involute of a circle', params: [['r', 'Circle radius', 'len', 1, 200, 6], ['turns', 'Turns', 'num', 0.1, 10, 1]],
     make: v => { const T = 2 * Math.PI * v.turns, n = Math.ceil(v.turns * 800);
       return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [v.r * (Math.cos(t) + t * Math.sin(t)), -v.r * (Math.sin(t) - t * Math.cos(t))]; }),
         guides: [Array.from({ length: 401 }, (_, i) => polar(v.r, 2 * Math.PI * i / 400))], facts: 'Base circle dashed (the shape of gear teeth).' }; } },
   // The evolute (centres of curvature) of an ellipse with half axes a and b, shown dashed.
-  evolute: { label: 'Evolute of an ellipse', params: [['a', 'Ellipse half width', 'len', 1, 300, 30], ['b', 'Ellipse half height', 'len', 1, 300, 18]],
+  evolute: { label: 'Evolute of an ellipse', params: [['a', 'Ellipse half width', 'len', 1, 300, 20], ['b', 'Ellipse half height', 'len', 1, 300, 12]],
     make: v => { const c = v.a * v.a - v.b * v.b;
       return { closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [c / v.a * Math.cos(t) ** 3, -c / v.b * Math.sin(t) ** 3]; }),
         guides: [Array.from({ length: 401 }, (_, i) => { const t = 2 * Math.PI * i / 400; return [v.a * Math.cos(t), v.b * Math.sin(t)]; })],
         facts: 'The ellipse is dashed.' + (v.a === v.b ? ' A circle\'s evolute is its centre.' : '') }; } },
   // The path of a point on a rolling circle: x = r (t - sin t), y = r (1 - cos t), rolling along the dashed line.
-  cycloid: { label: 'Cycloid', params: [['r', 'Rolling radius', 'len', 0.5, 100, 6], ['arches', 'Arches', 'int', 1, 10, 2]],
+  cycloid: { label: 'Cycloid', params: [['r', 'Rolling radius', 'len', 0.5, 100, 3], ['arches', 'Arches', 'int', 1, 10, 2]],
     make: v => { const T = 2 * Math.PI * v.arches, n = 800 * v.arches, x0 = Math.PI * v.r * v.arches;
       return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [v.r * (t - Math.sin(t)) - x0, -v.r * (1 - Math.cos(t)) + v.r]; }),
         guides: [[[-x0, v.r], [x0, v.r]], Array.from({ length: 201 }, (_, i) => { const p = polar(v.r, 2 * Math.PI * i / 200); return [p[0] - x0 + Math.PI * v.r, p[1]]; })],
         facts: 'Each arch is 8 r long. The rolling circle is dashed.' }; } },
   // A hanging chain: y = a cosh(x / a), lowest point at the centre.
-  catenary: { label: 'Catenary (hanging chain)', params: [['a', 'Parameter a', 'len', 1, 300, 15], ['X', 'Half span', 'len', 1, 300, 30]],
+  catenary: { label: 'Catenary (hanging chain)', params: [['a', 'Parameter a', 'len', 1, 300, 10], ['X', 'Half span', 'len', 1, 300, 20]],
     // The span is limited to 20 a, where the sag is already 240 million times a: far off any screen.
     make: v => { const X = Math.min(v.X, 20 * v.a);
       return { closed: false, pts: Array.from({ length: N + 1 }, (_, i) => { const x = -X + 2 * X * i / N; return [x, -(v.a * Math.cosh(x / v.a) - v.a)]; }),
         facts: 'y = a cosh(x/a); sag ' + format(v.a * Math.cosh(X / v.a) - v.a) + '.' + (X < v.X ? ' Half span limited to 20 a.' : '') }; } },
-  sine: { label: 'Sine wave', params: [['A', 'Amplitude', 'len', 0.5, 200, 10], ['L', 'Wavelength', 'len', 1, 500, 40], ['cycles', 'Cycles', 'num', 0.5, 50, 2]],
+  sine: { label: 'Sine wave', params: [['A', 'Amplitude', 'len', 0.5, 200, 8], ['L', 'Wavelength', 'len', 1, 500, 20], ['cycles', 'Cycles', 'num', 0.5, 50, 2]],
     make: v => { const n = Math.ceil(v.cycles * 400), len = v.L * v.cycles; return { closed: false,
       pts: Array.from({ length: n + 1 }, (_, i) => { const x = len * i / n; return [x - len / 2, -v.A * Math.sin(2 * Math.PI * x / v.L)]; }) }; } },
-  lissajous: { label: 'Lissajous curve', params: [['A', 'Half width', 'len', 1, 300, 30], ['B', 'Half height', 'len', 1, 300, 20], ['fa', 'Frequency x', 'int', 1, 20, 3], ['fb', 'Frequency y', 'int', 1, 20, 2], ['phase', 'Phase (degrees)', 'num', 0, 360, 90]],
+  lissajous: { label: 'Lissajous curve', params: [['A', 'Half width', 'len', 1, 300, 20], ['B', 'Half height', 'len', 1, 300, 15], ['fa', 'Frequency x', 'int', 1, 20, 3], ['fb', 'Frequency y', 'int', 1, 20, 2], ['phase', 'Phase (degrees)', 'num', 0, 360, 90]],
     make: v => ({ closed: true, crosses: true, pts: Array.from({ length: N * 2 }, (_, i) => { const t = 2 * Math.PI * i / (N * 2);
       return [v.A * Math.sin(v.fa * t + v.phase * Math.PI / 180), v.B * Math.sin(v.fb * t)]; }) }) },
-  rose: { label: 'Rose curve', params: [['R', 'Radius', 'len', 1, 300, 30], ['n', 'n', 'int', 1, 20, 4], ['d', 'd', 'int', 1, 20, 1]],
+  rose: { label: 'Rose curve', params: [['R', 'Radius', 'len', 1, 300, 20], ['n', 'n', 'int', 1, 20, 4], ['d', 'd', 'int', 1, 20, 1]],
     // Petals overlap when d > 1, so an area is given only for whole-number roses (d = 1):
     // n petals of total area pi R^2 / 4 when n is odd, 2n petals of pi R^2 / 2 when n is even.
     // The curve closes after pi d when n and d are both odd, otherwise after 2 pi d; going further retraces it.
     make: v => { const turn = (v.n * v.d) % 2 ? Math.PI * v.d : 2 * Math.PI * v.d; return { closed: true, crosses: true, pts: Array.from({ length: N * v.d }, (_, i) => {
       const t = turn * i / (N * v.d); return polar(v.R * Math.cos(v.n / v.d * t), t); }),
       facts: 'r = R cos(' + v.n + '/' + v.d + ' t).' + (v.d === 1 ? ' Petals ' + (v.n % 2 ? v.n : 2 * v.n) + ', area ' + formatArea(Math.PI * v.R * v.R / (v.n % 2 ? 4 : 2)) + '.' : '') }; } },
-  superellipse: { label: 'Superellipse', params: [['a', 'Half width', 'len', 1, 300, 30], ['b', 'Half height', 'len', 1, 300, 20], ['e', 'Exponent', 'num', 0.5, 20, 4]],
+  superellipse: { label: 'Superellipse', params: [['a', 'Half width', 'len', 1, 300, 20], ['b', 'Half height', 'len', 1, 300, 14], ['e', 'Exponent', 'num', 0.5, 20, 4]],
     make: v => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N, c = Math.cos(t), s = Math.sin(t);
       return [v.a * Math.sign(c) * Math.pow(Math.abs(c), 2 / v.e), v.b * Math.sign(s) * Math.pow(Math.abs(s), 2 / v.e)]; }),
       facts: '|x/a|^' + v.e + ' + |y/b|^' + v.e + ' = 1.' }) }
@@ -403,14 +403,16 @@ const TOOLS = {
 
 // ---- Reference cards ----
 // Each card has groups of items drawn at true size in rows. Item kinds (sizes in mm):
-// circle {d}; rect {w, h}; cell {d, h} (a cylinder seen from the side); button {d, h} (a coin cell
-// seen from above, h = thickness); pins {pitch, n} (a row of n pins); swatch {color} (a colour sample,
-// not to scale). Sources for every number are listed in the README.
+// circle {d}; rect {w, h}; rod {d, len, closed} (a round part: its end view, a circle, with its side view
+// hanging below it: two parallel lines d apart, joined to the circle's sides. A closed rod (battery, coin)
+// shows its whole length len between two cross lines; an open one (wire, drill, pipe) is cut off after len);
+// pins {pitch, n} (a row of n pins); swatch {color} (a colour sample, not to scale).
+// Sources for every number are listed in CARDS.md.
 const IN = MM_PER_INCH;
 const circle = (name, d, note) => ({ kind: 'circle', name, d, note });
 const rect = (name, w, h, note) => ({ kind: 'rect', name, w, h, note });
-const cell = (name, d, h, note) => ({ kind: 'cell', name, d, h, note });
-const button = (name, d, h, note) => ({ kind: 'button', name, d, h, note });
+const rod = (name, d, note) => ({ kind: 'rod', name, d, len: 10, closed: false, note });
+const cell = (name, d, h, note) => ({ kind: 'rod', name, d, len: h, closed: true, note });
 // An inch fraction as text, such as 0.40625 -> '13/32"'.
 function inchText(x) {
   for (let den = 1; den <= 64; den *= 2) {
@@ -424,24 +426,24 @@ const ringUS = n => (0.458 + 0.032 * n) * IN;              // US ring size n: in
 
 const CARDS = {
   drills: { label: 'Drills and taps', groups: [
-    ['metric', 'Metric drills 1 to 13 mm', Array.from({ length: 25 }, (_, i) => circle(String(1 + i / 2), 1 + i / 2, 'Drill ' + (1 + i / 2) + ' mm'))],
-    ['inch', 'Inch drills 1/16" to 1/2"', Array.from({ length: 15 }, (_, i) => circle(inchText((i + 2) / 32), (i + 2) / 32 * IN, 'Drill ' + inchText((i + 2) / 32)))],
-    ['mtap', 'Tap drills, metric coarse', METRIC.map(f => circle(f.name, f.d - f.p, 'Tap drill for ' + f.name + ' x ' + f.p + ': ' + +(f.d - f.p).toFixed(2) + ' mm (thread diameter minus pitch)'))],
+    ['metric', 'Metric drills 1 to 13 mm', Array.from({ length: 25 }, (_, i) => rod(String(1 + i / 2), 1 + i / 2, 'Drill ' + (1 + i / 2) + ' mm'))],
+    ['inch', 'Inch drills 1/16" to 1/2"', Array.from({ length: 15 }, (_, i) => rod(inchText((i + 2) / 32), (i + 2) / 32 * IN, 'Drill ' + inchText((i + 2) / 32)))],
+    ['mtap', 'Tap drills, metric coarse', METRIC.map(f => rod(f.name, f.d - f.p, 'Tap drill for ' + f.name + ' x ' + f.p + ': ' + +(f.d - f.p).toFixed(2) + ' mm (thread diameter minus pitch)'))],
     ['utap', 'Tap drills, UNC', [['1/4-20', '#7', 0.201], ['5/16-18', 'F', 0.257], ['3/8-16', '5/16"', 0.3125], ['7/16-14', 'U', 0.368], ['1/2-13', '27/64"', 27 / 64],
       ['9/16-12', '31/64"', 31 / 64], ['5/8-11', '17/32"', 17 / 32], ['3/4-10', '21/32"', 21 / 32], ['7/8-9', '49/64"', 49 / 64], ['1-8', '7/8"', 7 / 8]]
-      .map(([t, drill, d]) => circle(t, d * IN, 'Tap drill for ' + t + ' UNC: ' + drill + ' (' + d.toFixed(4) + '")'))]
+      .map(([t, drill, d]) => rod(t, d * IN, 'Tap drill for ' + t + ' UNC: ' + drill + ' (' + d.toFixed(4) + '")'))]
   ] },
   wire: { label: 'Wire gauges', groups: [
     ['awg', 'AWG 0 to 30 (solid wire)', Array.from({ length: 16 }, (_, i) => { const n = 2 * i, d = awg(n);
-      return circle(String(n), d, 'AWG ' + n + ': ' + d.toFixed(3) + ' mm across, ' + (Math.PI * d * d / 4).toFixed(3) + ' sq mm'); })],
+      return rod(String(n), d, 'AWG ' + n + ': ' + d.toFixed(3) + ' mm across, ' + (Math.PI * d * d / 4).toFixed(3) + ' sq mm'); })],
     ['mm2', 'Metric cross-sections (sq mm)', [0.5, 0.75, 1, 1.5, 2.5, 4, 6, 10, 16, 25].map(a => { const d = Math.sqrt(4 * a / Math.PI);
-      return circle(String(a), d, a + ' sq mm: a solid conductor is ' + d.toFixed(2) + ' mm across (stranded wire is wider)'); })]
+      return rod(String(a), d, a + ' sq mm: a solid conductor is ' + d.toFixed(2) + ' mm across (stranded wire is wider)'); })]
   ] },
   coins: { label: 'Coins', groups: [
     ['us', 'US coins', [['Cent', 19.05, 1.52], ['Nickel', 21.21, 1.95], ['Dime', 17.91, 1.35], ['Quarter', 24.26, 1.75], ['Half dollar', 30.61, 2.15], ['Dollar', 26.49, 2.00]]
-      .map(([n, d, t]) => circle(n, d, n + ': ' + d + ' mm across, ' + t + ' mm thick'))],
+      .map(([n, d, t]) => cell(n, d, t, n + ': ' + d + ' mm across, ' + t + ' mm thick'))],
     ['euro', 'Euro coins', [['1c', 16.25, 1.67], ['2c', 18.75, 1.67], ['5c', 21.25, 1.67], ['10c', 19.75, 1.93], ['20c', 22.25, 2.14], ['50c', 24.25, 2.38], ['1 euro', 23.25, 2.33], ['2 euro', 25.75, 2.20]]
-      .map(([n, d, t]) => circle(n, d, n + ': ' + d + ' mm across, ' + t + ' mm thick'))]
+      .map(([n, d, t]) => cell(n, d, t, n + ': ' + d + ' mm across, ' + t + ' mm thick'))]
   ] },
   paper: { label: 'Paper, cards and photos', groups: [
     ['cards', 'Cards and photos', [rect('Bank card', 85.6, 53.98, 'ID-1 card (ISO/IEC 7810): 85.60 x 53.98 mm'), rect('US business card', 88.9, 50.8, 'US business card: 3.5 x 2 in'),
@@ -459,7 +461,7 @@ const CARDS = {
       .map(([n, d, h]) => cell(n, d, h, n + ': ' + d + ' mm across, ' + h + ' mm long (unprotected; protected cells are a few mm longer)'))],
     ['coin', 'Coin and button cells', [['CR2477', 24.5, 7.7], ['CR2450', 24.5, 5.0], ['CR2430', 24.5, 3.0], ['CR2032', 20, 3.2], ['CR2025', 20, 2.5], ['CR2016', 20, 1.6],
       ['CR1632', 16, 3.2], ['CR1620', 16, 2.0], ['CR1616', 16, 1.6], ['CR1220', 12.5, 2.0], ['LR44 / SR44', 11.6, 5.4], ['LR41 / SR41', 7.9, 3.6], ['SR626 (377)', 6.8, 2.6]]
-      .map(([n, d, h]) => button(n, d, h, n + ': ' + d + ' mm across, ' + h + ' mm thick'))],
+      .map(([n, d, h]) => cell(n, d, h, n + ': ' + d + ' mm across, ' + h + ' mm thick'))],
     ['nine', '9 V', [rect('9 V (PP3)', 26.5, 48.5, '9 V PP3 (IEC 6LR61): 26.5 x 17.5 x 48.5 mm; shown from its wide side')]]
   ] },
   rings: { label: 'Rings and beads', groups: [
@@ -481,17 +483,17 @@ const CARDS = {
   ] },
   pipes: { label: 'Pipes and tubes', groups: [
     ['nps', 'Steel pipe (NPS), outside', [['1/8', 10.3], ['1/4', 13.7], ['3/8', 17.1], ['1/2', 21.3], ['3/4', 26.7], ['1', 33.4], ['1 1/4', 42.2], ['1 1/2', 48.3], ['2', 60.3]]
-      .map(([n, d]) => circle(n, d, 'NPS ' + n + ' steel pipe (ASME B36.10): ' + d + ' mm outside'))],
+      .map(([n, d]) => rod(n, d, 'NPS ' + n + ' steel pipe (ASME B36.10): ' + d + ' mm outside'))],
     ['copper', 'US copper tube, outside', [['1/4', 3 / 8], ['3/8', 1 / 2], ['1/2', 5 / 8], ['3/4', 7 / 8], ['1', 9 / 8], ['1 1/4', 11 / 8], ['1 1/2', 13 / 8], ['2', 17 / 8]]
-      .map(([n, d]) => circle(n, d * IN, 'Copper tube ' + n + ' (ASTM B88): ' + inchText(d) + ' = ' + (d * IN).toFixed(2) + ' mm outside'))],
-    ['metric', 'Metric copper tube, outside', [8, 10, 12, 15, 18, 22, 28, 35, 42, 54].map(d => circle(String(d), d, 'Copper tube ' + d + ' mm outside (EN 1057)'))]
+      .map(([n, d]) => rod(n, d * IN, 'Copper tube ' + n + ' (ASTM B88): ' + inchText(d) + ' = ' + (d * IN).toFixed(2) + ' mm outside'))],
+    ['metric', 'Metric copper tube, outside', [8, 10, 12, 15, 18, 22, 28, 35, 42, 54].map(d => rod(String(d), d, 'Copper tube ' + d + ' mm outside (EN 1057)'))]
   ] }
 };
 
 // Lay out a group's items in rows that wrap at the page width. Sizes in CSS pixels.
 function itemBox(it, k) {
-  if (it.kind === 'circle' || it.kind === 'button') return [it.d * k, it.d * k];
-  if (it.kind === 'cell') return [it.d * k, it.h * k];
+  if (it.kind === 'circle') return [it.d * k, it.d * k];
+  if (it.kind === 'rod') return [it.d * k, (it.d + it.len) * k];
   if (it.kind === 'pins') return [((it.n - 1) * it.pitch + 0.64) * k, 6 * k];
   if (it.kind === 'swatch') return [10 * k, 10 * k];
   return [it.w * k, it.h * k];
@@ -518,11 +520,14 @@ function drawCard(tool, k, w, h, v) {
     if (on) hit = it;
     ctx.save(); if (on) { ctx.strokeStyle = colors.mark; ctx.fillStyle = colors.mark; ctx.lineWidth = 2; }
     if (it.kind === 'circle') { ctx.beginPath(); ctx.arc(cx, cy, b.w / 2, 0, 2 * Math.PI); ctx.stroke(); }
-    else if (it.kind === 'button') { ctx.beginPath(); ctx.arc(cx, cy, b.w / 2, 0, 2 * Math.PI); ctx.stroke(); ctx.beginPath(); ctx.arc(cx, cy, b.w / 2 - Math.min(1, b.w / 8) * k, 0, 2 * Math.PI); ctx.stroke(); }
-    else if (it.kind === 'cell') {
-      // The positive end has a small button, drawn above the cell; the outline is the cell itself.
-      ctx.strokeRect(b.x, b.y, b.w, b.h);
-      ctx.strokeRect(cx - b.w / 6, b.y - Math.min(1.5 * k, b.h / 20), b.w / 3, Math.min(1.5 * k, b.h / 20));
+    else if (it.kind === 'rod') {
+      // End view: a circle d across. Side view: lines from the circle's sides, d apart; it starts where
+      // the circle ends (a cross line, for a closed part) and runs len, so both views are true size.
+      const r = b.w / 2, c = b.y + r, top = b.y + b.w, end = b.y + b.h;
+      ctx.beginPath(); ctx.arc(cx, c, r, 0, 2 * Math.PI);
+      ctx.moveTo(b.x, c); ctx.lineTo(b.x, end); ctx.moveTo(b.x + b.w, c); ctx.lineTo(b.x + b.w, end);
+      if (it.closed) { ctx.moveTo(b.x, top); ctx.lineTo(b.x + b.w, top); ctx.moveTo(b.x, end); ctx.lineTo(b.x + b.w, end); }
+      ctx.stroke();
     } else if (it.kind === 'pins') {
       for (let i = 0; i < it.n; i++) ctx.fillRect(b.x + i * it.pitch * k, b.y + 2 * k, 0.64 * k, 0.64 * k);
     } else if (it.kind === 'swatch') {
@@ -621,6 +626,7 @@ function canvasHeight(k, w) {
   }
   const v = values(state.tool);
   const base = Math.max(200, Math.round(window.innerHeight * 0.55));
+  if (state.tool === 'shapes') { const bx = shapeBox(v, k); return Math.max(base, Math.ceil((bx[3] - bx[1] + 8) * k)); }
   if (state.tool === 'square') return Math.max(base, Math.ceil(v.L * k) + 4);
   if (CARDS[state.tool]) return Math.max(120, Math.ceil(cardLayout(k, w, cardItems(state.tool, v)).height));
   if (state.tool === 'fonts') return Math.ceil(fontRows(k).slice(-1)[0].y + 6 * k);
@@ -657,12 +663,34 @@ function dimension(d, k, ox, oy) {
   ctx.beginPath(); ctx.moveTo(X1, Y1); ctx.lineTo(X2, Y2);
   ctx.moveTo(X1 + nx * t, Y1 + ny * t); ctx.lineTo(X1 - nx * t, Y1 - ny * t);
   ctx.moveTo(X2 + nx * t, Y2 + ny * t); ctx.lineTo(X2 - nx * t, Y2 - ny * t); ctx.stroke();
-  const digits = state.unit === 'in' ? 3 : state.unit === 'cm' ? 2 : 1;
   ctx.textBaseline = 'middle';
-  // Beside an upright line the label starts at the line, so it never covers it; above a flat line it is centred.
-  const align = Math.abs(nx) > 0.7 ? (nx > 0 ? 'left' : 'right') : 'center';
-  text(name + ' = ' + String(+toUnit(value).toFixed(digits)), (X1 + X2) / 2 + nx * 2 * k, (Y1 + Y2) / 2 + ny * 2.5 * k, k * 0.8, align);
+  const L = dimLabel(d, k);
+  text(L.str, ox + L.x * k, oy + L.y * k, k * 0.8, L.align);
   ctx.restore();
+}
+// Where a dimension's label goes, in mm around the shape's centre, and how wide it is.
+// Beside an upright line the label starts at the line, so it never covers it; above a flat line it is centred.
+function dimLabel(d, k) {
+  const [x1, y1, x2, y2, name, value] = d, len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+  const digits = state.unit === 'in' ? 3 : state.unit === 'cm' ? 2 : 1;
+  const str = name + ' = ' + String(+toUnit(value).toFixed(digits)), px = Math.max(10, Math.round(3.2 * k * 0.8));
+  ctx.font = px + 'px system-ui, sans-serif';
+  return { str, x: (x1 + x2) / 2 + nx * 2, y: (y1 + y2) / 2 + ny * 2.5, align: Math.abs(nx) > 0.7 ? (nx > 0 ? 'left' : 'right') : 'center',
+    w: ctx.measureText(str).width / k, h: px / k };
+}
+// The box around everything a shape draws (curve, guides and, if shown, sizes and their labels),
+// in mm around its centre: [left, top, right, bottom]. Used to centre the shape and size the drawing.
+function shapeBox(v, k) {
+  const sv = shapeValues(v), s = SHAPES[v.shape].make(sv), b = [Infinity, Infinity, -Infinity, -Infinity];
+  const add = (x, y) => { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); };
+  for (const line of [s.pts].concat(s.more || [], s.guides || [])) for (const [x, y] of line) add(x, y);
+  if (v.dims) for (const d of DIMS[v.shape](sv)) {
+    add(d[0], d[1]); add(d[2], d[3]);
+    const L = dimLabel(d, k), x0 = L.align === 'left' ? L.x : L.align === 'right' ? L.x - L.w : L.x - L.w / 2;
+    add(x0, L.y - L.h / 2); add(x0 + L.w, L.y + L.h / 2);
+  }
+  return b;
 }
 
 function cross(x, y, size) {
@@ -789,7 +817,8 @@ const DRAW = {
   },
 
   shapes(k, w, h, v) {
-    const t = state.tap.shapes || { x: w / 2, y: h / 2 };
+    // Until tapped, the centre is placed so that the whole drawing sits in the middle.
+    const bx = shapeBox(v, k), t = state.tap.shapes || { x: w / 2 - (bx[0] + bx[2]) / 2 * k, y: h / 2 - (bx[1] + bx[3]) / 2 * k };
     if (v.grid) grid(k, w, h, t.x, t.y);
     const s = SHAPES[v.shape].make(shapeValues(v));
     // Guides (asymptotes, base circles) are dashed; a second branch is drawn like the first.
