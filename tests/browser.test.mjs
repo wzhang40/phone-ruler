@@ -202,8 +202,14 @@ for (const engine of engines) {
       }
       await page.selectOption('#tool', 'shapes');
       for (const sh of await page.evaluate(() => Object.keys(SHAPES))) {
-        await page.selectOption('#params select', sh);
-        assert.match(await page.textContent('#reading'), /^(Perimeter|Length) /, sh);
+        await page.selectOption('#params select >> nth=0', sh);
+        // Every description draws, and the reading gives the formula, then the length.
+        for (const rep of await page.evaluate(sh => repsOf(sh).map(r => r.id), sh)) {
+          if (rep !== 'p') await page.selectOption('#params select >> nth=1', rep);
+          const r = await page.textContent('#reading');
+          assert.ok(r.startsWith(await page.evaluate(sh => SHAPES[sh].formula(shapeValues(state.values.shapes)), sh) + '.'), sh + ' ' + rep + ': ' + r);
+          assert.match(r, /(Perimeter|Length) /, sh + ' ' + rep);
+        }
       }
       await page.selectOption('#tool', 'fasteners');
       for (const sys of ['metric', 'inch']) {
@@ -240,9 +246,9 @@ for (const engine of engines) {
     await page.selectOption('#tool', 'compass');
     const field = '#params input[type=number]';
     const radius = () => page.evaluate(() => state.values.compass.r);
-    assert.equal(await page.inputValue(field), '25');
+    assert.equal(await page.inputValue(field), '20');
     await page.check('input[value=cm]');
-    assert.equal(await page.inputValue(field), '2.5');          // 25 mm shown as 2.5 cm
+    assert.equal(await page.inputValue(field), '2');            // 20 mm shown as 2 cm
     await page.fill(field, '4');
     assert.equal(await radius(), 40);                          // 4 cm kept as 40 mm
     await page.fill(field, '9999');
@@ -254,10 +260,10 @@ for (const engine of engines) {
     await page.check('input[value=in]');
     await page.fill(field, '1');
     assert.equal(await radius(), 25.4);
-    assert.match(await page.textContent('#reading'), /^Radius 1\.000 in, diameter 2\.000 in/);
+    assert.match(await page.textContent('#reading'), /^Radius r = 1\.000 in, diameter d = 2\.000 in/);
     // Whole-number fields round.
     await page.selectOption('#tool', 'shapes');
-    await page.fill('#params label:nth-of-type(2) input', '7.6');
+    await page.fill('#params label:nth-of-type(3) input', '7.6');   // after Shape and Described by
     assert.equal(await page.evaluate(() => state.values.shapes['polygon.n']), 8);
     assert.deepEqual(problems, []);
     await ctx.close();
@@ -298,16 +304,83 @@ for (const engine of engines) {
         for (const name of Object.keys(SHAPES)) {
           state.values.shapes = { shape: name }; state.tap.shapes = null;
           const v = values('shapes'); render();
-          const bx = shapeBox(v, k), h = canvasHeight(k, w);
-          if (bx[2] - bx[0] > minW - 2) out.push(unit + ' ' + name + ': ' + (bx[2] - bx[0]).toFixed(1) + ' mm wide, narrowest drawing ' + minW.toFixed(1));
-          // As drawn here: centred, and inside the drawing.
-          const x0 = w / 2 - (bx[2] - bx[0]) / 2 * k, y0 = h / 2 - (bx[3] - bx[1]) / 2 * k;
-          if (x0 < 0 || y0 < 0) out.push(unit + ' ' + name + ': outside the drawing on iPhone SE');
+          for (const rep of repsOf(name)) {
+            v['rep.' + name] = rep.id; render();
+            const bx = shapeBox(v, k), h = canvasHeight(k, w), hh = shapeHeader(v, k, w).length * 4 * k + 2 * k;
+            if (bx[2] - bx[0] > minW - 2) out.push(unit + ' ' + name + ' ' + rep.id + ': ' + (bx[2] - bx[0]).toFixed(1) + ' mm wide, narrowest drawing ' + minW.toFixed(1));
+            // As drawn here: centred below the formula, and inside the drawing.
+            const x0 = w / 2 - (bx[2] - bx[0]) / 2 * k, y0 = hh + (h - hh) / 2 - (bx[3] - bx[1]) / 2 * k;
+            if (x0 < 0 || y0 < hh || y0 + (bx[3] - bx[1]) * k > h) out.push(unit + ' ' + name + ' ' + rep.id + ': outside the drawing on iPhone SE');
+          }
         }
       }
       return out;
     });
     assert.deepEqual(bad, []);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': every description of a shape stays consistent, and uses the symbols of its formula', { skip: firefox }, async () => {
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: {} }, problems);
+    const bad = await page.evaluate(() => {
+      const out = [];
+      for (const name of Object.keys(SHAPES)) {
+        const def = SHAPES[name], s0 = Object.fromEntries(def.params.map(p => [p[0], p[5]]));
+        for (const rep of repsOf(name)) {
+          // Writing back a description's own values changes nothing.
+          const f = repValues(name, rep, s0), fields = rep.fields.map(x => fieldOf(name, x));
+          for (const p of fields) {
+            const back = editRep(name, rep, s0, p[0], f[p[0]]);
+            for (const id in s0) if (Math.abs(back[id] - s0[id]) > 1e-9 * Math.max(1, s0[id])) out.push(name + ' ' + rep.id + ' ' + p[0] + ': ' + id + ' ' + s0[id] + ' -> ' + back[id]);
+            // Changing one field leaves the description's other fields as they were.
+            const x = editRep(name, rep, s0, p[0], p[2] === 'int' ? f[p[0]] + 1 : f[p[0]] * 1.1), g = repValues(name, rep, x);
+            for (const q of fields) if (q !== p && Math.abs(g[q[0]] - f[q[0]]) > 1e-6 * Math.max(1, f[q[0]])) out.push(name + ' ' + rep.id + ': changing ' + p[0] + ' moved ' + q[0]);
+            if (Math.abs(g[p[0]] - (p[2] === 'int' ? f[p[0]] + 1 : f[p[0]] * 1.1)) > 1e-6 * Math.max(1, f[p[0]])) out.push(name + ' ' + rep.id + ': ' + p[0] + ' did not take');
+          }
+          // Every field's symbol, and every dimension line's name, appears in the formula or the list of values.
+          const words = def.formula(s0) + ' ' + def.also(s0);
+          for (const p of fields) if (!words.includes(symbolOf(p[1]))) out.push(name + ' ' + rep.id + ': ' + symbolOf(p[1]) + ' not in the formula');
+          for (const d of DIMS[name](s0, rep.id)) if (!words.includes(d[4])) out.push(name + ' ' + rep.id + ': line ' + d[4] + ' not in the formula');
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+    // Known values: an ellipse with a = 20 and e = 0.6 has b = 16 and c = 12; a hexagon with side 10 has R = 10;
+    // a chain over a 40 mm span sagging 10 mm has that sag again; a circle 100 mm round has r = 100 / 2 pi.
+    const r = await page.evaluate(() => {
+      const ell = editRep('ellipse', repsOf('ellipse')[1], { a: 20, b: 12 }, 'e', 0.6);
+      const hex = editRep('polygon', repsOf('polygon')[2], { n: 6, R: 20 }, 's', 10);
+      const cat = editRep('catenary', repsOf('catenary')[1], { a: 10, X: 20 }, 'd', 10);
+      const tall = editRep('ellipse', repsOf('ellipse')[0], { a: 20, b: 12 }, 'b', 30);
+      return { ell, c: Math.sqrt(ell.a ** 2 - ell.b ** 2), hex, sag: cat.a * (Math.cosh(cat.X / cat.a) - 1), tall };
+    });
+    assert.ok(Math.abs(r.ell.b - 16) < 1e-9 && Math.abs(r.c - 12) < 1e-9, JSON.stringify(r.ell));
+    assert.ok(Math.abs(r.hex.R - 10) < 1e-9);
+    assert.ok(Math.abs(r.sag - 10) < 1e-6, String(r.sag));
+    assert.equal(r.tall.b, 20, 'b is kept no larger than a');
+    // Through the page: the compass by circumference, then by area in sq cm.
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const p2 = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    await p2.page.selectOption('#tool', 'compass');
+    await p2.page.selectOption('#params select', 'C');
+    await p2.page.fill('#params input[type=number]', '100');
+    assert.ok(Math.abs(await p2.page.evaluate(() => state.values.compass.r) - 100 / (2 * Math.PI)) < 1e-9);
+    await p2.page.check('input[value=cm]');
+    await p2.page.selectOption('#params select', 'A');
+    await p2.page.fill('#params input[type=number]', '12.5664');
+    assert.ok(Math.abs(await p2.page.evaluate(() => state.values.compass.r) - 20) < 1e-3);
+    // An ellipse by a and e: typing e changes b, and the a field keeps its value.
+    await p2.page.selectOption('#tool', 'shapes');
+    await p2.page.selectOption('#params select >> nth=0', 'ellipse');
+    await p2.page.selectOption('#params select >> nth=1', 'ae');
+    await p2.page.fill('#params input[type=number] >> nth=1', '0.6');
+    assert.equal(await p2.page.inputValue('#params input[type=number] >> nth=0'), '2');
+    assert.ok(Math.abs(await p2.page.evaluate(() => state.values.shapes['ellipse.b']) - 16) < 1e-9);
+    assert.match(await p2.page.textContent('#reading'), /^x\u00b2\/a\u00b2 \+ y\u00b2\/b\u00b2 = 1/);
+    await p2.ctx.close();
     assert.deepEqual(problems, []);
     await ctx.close();
   });
@@ -382,10 +455,11 @@ for (const engine of engines) {
       const out = [];
       for (const name of Object.keys(SHAPES)) {
         // Defaults, then every setting at its minimum and at its maximum.
-        const sets = ['def', 'min', 'max'].map(which => Object.fromEntries(SHAPES[name].params.map(p => [p[0], which === 'def' ? p[5] : which === 'min' ? p[3] : p[4]])));
+        const sets = ['def', 'min', 'max'].map(which => Object.fromEntries(SHAPES[name].params.map(p => [p[0], which === 'def' ? p[5] : which === 'min' ? p[3] : p[4]])))
+          .map(v => Object.assign(v, SHAPES[name].fix ? SHAPES[name].fix(v) : {}));
         if (!DIMS[name]) { out.push(name + ': no dimensions'); continue; }
-        for (const v of sets) {
-          const dims = DIMS[name](v);
+        for (const v of sets) for (const rep of repsOf(name)) {
+          const dims = DIMS[name](v, rep.id);
           if (!dims.length && name !== 'spiral') out.push(name + ': none shown');
           for (const [x1, y1, x2, y2, label, value] of dims) {
             if (![x1, y1, x2, y2, value].every(Number.isFinite)) out.push(name + ' ' + label + ': not finite');

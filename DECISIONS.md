@@ -74,3 +74,9 @@
 - **Options:** keep the drag-and-calculate tool; a 1/x curve only; bars at sample distances with the curve through them.
 - **Decision:** bars with the curve. Common objects with their heights printed, or a typed height; nearest and farthest distance and the number of bars can be typed; the eye distance is typed or taken as 0.36 x height. The drag gesture is gone, so the drawing scrolls like every other tool (no `touch-action: none`).
 - **Trade-offs:** the 0.36 rule is rough and stated as such; reading by eye between bars is less exact than a drag, but needs nothing from the user. Bars are cut at 150 mm so the drawing stays a sensible size.
+
+## D14. One shape, several linked descriptions (2026-12-16)
+- **Context:** Z asked for each shape's formula, the same notation on the drawing and in the inputs, and all common representations kept consistent, or a choice of one if all would be too crowded.
+- **Options:** show every representation's fields at once (too many fields for a phone); keep separate values per representation and sync them (easy to get out of step); keep one set of params and work every representation out of it.
+- **Decision:** one set of params per shape; a "Described by" menu picks the representation whose fields are shown, and those fields are linked to the params rather than stored. The formula is drawn at the top, the dimension lines show the chosen fields, and the reading lists all values. Ellipses follow the math convention a >= b so that e and c are defined. The compass gets the same treatment (r, d, C, A), with a starting radius of 20 mm so it fits every screen.
+- **Trade-offs:** only one representation's fields are editable at a time; a value that would push a param past its limit is clamped, and the field then shows the value actually used.

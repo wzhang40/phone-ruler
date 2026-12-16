@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9/SeulGzo4VYhWwLXouEFrbOw9X56oATO4xuI9/pbY4='; style-src 'sha256-D/GhmyoQKoP0QuhGNBp0iWVz1p0+x9QKGDfxv6WLurU='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VR/nSRf89HHUcH93qu4SzITWdAFCzW8KI3bbiCAfhXc='; style-src 'sha256-D/GhmyoQKoP0QuhGNBp0iWVz1p0+x9QKGDfxv6WLurU='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Phone Ruler</title>
@@ -281,104 +281,230 @@ function pathArea(pts) {
 const polar = (r, t) => [r * Math.cos(t), r * Math.sin(t)];
 const N = 2000; // points along a curve: under 0.01% length error for the sizes allowed
 
-// Each shape returns { pts, closed } in mm around (0, 0), plus optional exact facts.
+// Symbols used in formulas and labels (the file stays ASCII, so they are written as escapes).
+const SQ = '\u00b2', CUBE = '\u00b3', PI_S = '\u03c0', ROOT = '\u221a', MINUS = '\u2212', THETA = '\u03b8', LAMBDA = '\u03bb', DELTA = '\u03b4', PM = '\u00b1', LE = '\u2264', SUB0 = '\u2080', SUPN = '\u207f', ELL = '\u2113';
+// A plain number for unitless values such as e or a ratio.
+const num = (x, d) => String(+x.toFixed(d === undefined ? 3 : d));
+
+// Each shape has:
+// - params: its own settings, [id, label, kind, min, max, default], the one true description of the shape;
+//   every label ends with the symbol used in the formula and on the drawing.
+// - reps (optional): other common ways to describe it ("Described by"). A rep lists its fields: the id of
+//   one of the params, or a new field [id, label, kind, min, max]. from(s) works out the new fields from
+//   the params, and to(f, s) works the params back out from them. Editing any field keeps the rep's other
+//   fields as they were, so every description stays consistent with the one shape.
+// - fix(s) (optional): keeps the params valid, such as b <= a for an ellipse.
+// - formula(s): its equations, in the same symbols. also(s): every other description's values.
+// - make(s): { pts, closed } in mm around (0, 0) (y downwards), plus optional guides (dashed), more
+//   (a second branch), points ([x, y, name], such as foci) and facts.
 const SHAPES = {
-  polygon: { label: 'Regular polygon', params: [['n', 'Sides', 'int', 3, 24, 6], ['R', 'Corner radius', 'len', 1, 300, 20]],
-    make: v => ({ closed: true, pts: Array.from({ length: v.n }, (_, i) => polar(v.R, -Math.PI / 2 + 2 * Math.PI * i / v.n)),
-      facts: 'Side ' + format(2 * v.R * Math.sin(Math.PI / v.n)) + ', inner radius ' + format(v.R * Math.cos(Math.PI / v.n)) +
-        ', each angle ' + deg(180 - 360 / v.n) + '.' }) },
-  rectangle: { label: 'Rectangle', params: [['w', 'Width', 'len', 1, 500, 36], ['h', 'Height', 'len', 1, 500, 24], ['r', 'Corner radius', 'len', 0, 250, 0]],
-    make: v => {
-      const r = Math.min(v.r, v.w / 2, v.h / 2), pts = [];
-      const corners = [[v.w / 2 - r, -v.h / 2 + r, -Math.PI / 2], [v.w / 2 - r, v.h / 2 - r, 0], [-v.w / 2 + r, v.h / 2 - r, Math.PI / 2], [-v.w / 2 + r, -v.h / 2 + r, Math.PI]];
+  polygon: { label: 'Regular polygon', params: [['n', 'Sides n', 'int', 3, 24, 6], ['R', 'Corner radius R', 'len', 1, 300, 20]],
+    reps: [{ id: 'R', label: 'Corner radius R', fields: ['n', 'R'] },
+      { id: 'r', label: 'Inner radius r', fields: ['n', ['r', 'Inner radius r', 'len', 0.5, 300]],
+        from: s => ({ r: s.R * Math.cos(Math.PI / s.n) }), to: (f, s) => ({ R: f.r / Math.cos(Math.PI / s.n) }) },
+      { id: 's', label: 'Side s', fields: ['n', ['s', 'Side s', 'len', 0.5, 600]],
+        from: s => ({ s: 2 * s.R * Math.sin(Math.PI / s.n) }), to: (f, s) => ({ R: f.s / (2 * Math.sin(Math.PI / s.n)) }) }],
+    formula: () => 's = 2R sin(' + PI_S + '/n), r = R cos(' + PI_S + '/n)',
+    also: s => 'R = ' + format(s.R) + ', r = ' + format(s.R * Math.cos(Math.PI / s.n)) + ', s = ' + format(2 * s.R * Math.sin(Math.PI / s.n)) + ', each angle ' + deg(180 - 360 / s.n),
+    make: s => ({ closed: true, pts: Array.from({ length: s.n }, (_, i) => polar(s.R, -Math.PI / 2 + 2 * Math.PI * i / s.n)) }) },
+  rectangle: { label: 'Rectangle', params: [['w', 'Width w', 'len', 1, 500, 36], ['h', 'Height h', 'len', 1, 500, 24], ['r', 'Corner radius r', 'len', 0, 250, 0]],
+    reps: [{ id: 'wh', label: 'Width w and height h', fields: ['w', 'h', 'r'] },
+      { id: 'd', label: 'Diagonal d and ratio w/h', fields: [['d', 'Diagonal d', 'len', 1, 710], ['q', 'Ratio w/h', 'num', 0.002, 500], 'r'],
+        from: s => ({ d: Math.hypot(s.w, s.h), q: s.w / s.h }), to: f => ({ w: f.d * f.q / Math.hypot(1, f.q), h: f.d / Math.hypot(1, f.q) }) }],
+    formula: () => 'd = ' + ROOT + '(w' + SQ + ' + h' + SQ + '), P = 2(w + h) ' + MINUS + ' (8 ' + MINUS + ' 2' + PI_S + ')r, A = wh ' + MINUS + ' (4 ' + MINUS + ' ' + PI_S + ')r' + SQ,
+    also: s => 'w = ' + format(s.w) + ', h = ' + format(s.h) + ', d = ' + format(Math.hypot(s.w, s.h)) + ', w/h = ' + num(s.w / s.h),
+    make: s => {
+      const r = Math.min(s.r, s.w / 2, s.h / 2), pts = [];
+      const corners = [[s.w / 2 - r, -s.h / 2 + r, -Math.PI / 2], [s.w / 2 - r, s.h / 2 - r, 0], [-s.w / 2 + r, s.h / 2 - r, Math.PI / 2], [-s.w / 2 + r, -s.h / 2 + r, Math.PI]];
       for (const [cx, cy, a0] of corners) for (let i = 0; i <= 100; i++) { const p = polar(r, a0 + Math.PI / 2 * i / 100); pts.push([cx + p[0], cy + p[1]]); }
-      return { closed: true, pts, facts: r < v.r ? 'Corner radius limited to ' + format(r) + '.' : '' };
+      return { closed: true, pts, facts: r < s.r ? 'Corner radius limited to ' + format(r) + '.' : '' };
     } },
-  ellipse: { label: 'Ellipse', params: [['a', 'Half width', 'len', 1, 300, 20], ['b', 'Half height', 'len', 1, 300, 12]],
-    make: v => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [v.a * Math.cos(t), v.b * Math.sin(t)]; }) }) },
+  ellipse: { label: 'Ellipse', params: [['a', 'Semi-major axis a', 'len', 1, 300, 20], ['b', 'Semi-minor axis b', 'len', 1, 300, 12]],
+    fix: s => ({ b: Math.min(s.b, s.a) }),
+    reps: [{ id: 'ab', label: 'Semi-axes a and b', fields: ['a', 'b'] },
+      { id: 'ae', label: 'a and eccentricity e', fields: ['a', ['e', 'Eccentricity e', 'num', 0, 0.9999]],
+        from: s => ({ e: Math.sqrt(1 - (s.b / s.a) ** 2) }), to: (f, s) => ({ b: s.a * Math.sqrt(1 - f.e * f.e) }) },
+      { id: 'ac', label: 'a and focal distance c', fields: ['a', ['c', 'Focal distance c', 'len', 0, 300]],
+        from: s => ({ c: Math.sqrt(s.a * s.a - s.b * s.b) }), to: (f, s) => ({ b: Math.sqrt(Math.max(0, s.a * s.a - f.c * f.c)) }) }],
+    formula: () => 'x' + SQ + '/a' + SQ + ' + y' + SQ + '/b' + SQ + ' = 1, c' + SQ + ' = a' + SQ + ' ' + MINUS + ' b' + SQ + ', e = c/a; x = a cos t, y = b sin t',
+    also: s => { const c = Math.sqrt(s.a * s.a - s.b * s.b); return 'a = ' + format(s.a) + ', b = ' + format(s.b) + ', c = ' + format(c) + ', e = ' + num(c / s.a) + ', foci F at ' + PM + 'c'; },
+    make: s => { const c = Math.sqrt(s.a * s.a - s.b * s.b);
+      return { closed: true, points: [[-c, 0, 'F'], [c, 0, 'F']], pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [s.a * Math.cos(t), s.b * Math.sin(t)]; }) }; } },
   // Opening upwards from the vertex at the centre: y = x^2 / (4 f), where f is the focal length.
-  parabola: { label: 'Parabola', params: [['f', 'Focal length', 'len', 0.5, 300, 5], ['X', 'Half width', 'len', 1, 300, 20]],
-    make: v => ({ closed: false, pts: Array.from({ length: N + 1 }, (_, i) => { const x = -v.X + 2 * v.X * i / N; return [x, -x * x / (4 * v.f)]; }),
-      guides: [[[-1, -v.f], [1, -v.f]]], facts: 'y = x\u00b2 / ' + format(4 * v.f) + '; the focus is the short dash.' }) },
+  parabola: { label: 'Parabola', params: [['f', 'Focal length f', 'len', 0.5, 300, 5], ['X', 'Half width X', 'len', 1, 300, 20]],
+    reps: [{ id: 'f', label: 'Focal length f', fields: ['f', 'X'] },
+      { id: 'h', label: 'Width and depth h (a dish)', fields: ['X', ['h', 'Depth h', 'len', 0.01, 45000]],
+        from: s => ({ h: s.X * s.X / (4 * s.f) }), to: (f, s) => ({ f: s.X * s.X / (4 * f.h) }) }],
+    formula: () => 'y = x' + SQ + '/(4f), depth h = X' + SQ + '/(4f)',
+    also: s => 'f = ' + format(s.f) + ', X = ' + format(s.X) + ', h = ' + format(s.X * s.X / (4 * s.f)) + ', focus F, directrix (dashed) f below the vertex',
+    make: s => ({ closed: false, points: [[0, -s.f, 'F']], guides: [[[-s.X, s.f], [s.X, s.f]]],
+      pts: Array.from({ length: N + 1 }, (_, i) => { const x = -s.X + 2 * s.X * i / N; return [x, -x * x / (4 * s.f)]; }) }) },
   // x^2/a^2 - y^2/b^2 = 1, both branches, as x = a cosh u, y = b sinh u, with dashed asymptotes y = +-(b/a) x.
-  hyperbola: { label: 'Hyperbola', params: [['a', 'Half gap', 'len', 0.5, 300, 5], ['b', 'Slope height', 'len', 0.5, 300, 5], ['Y', 'Half height', 'len', 1, 300, 12]],
-    make: v => { const U = Math.asinh(v.Y / v.b), branch = sx => Array.from({ length: N + 1 }, (_, i) => { const u = -U + 2 * U * i / N; return [sx * v.a * Math.cosh(u), v.b * Math.sinh(u)]; });
-      const X = v.a * Math.cosh(U);
-      return { closed: false, pts: branch(1), more: [branch(-1)], guides: [[[-X, -X * v.b / v.a], [X, X * v.b / v.a]], [[-X, X * v.b / v.a], [X, -X * v.b / v.a]]],
-        facts: 'x\u00b2/a\u00b2 - y\u00b2/b\u00b2 = 1; asymptotes dashed.' }; } },
-  star: { label: 'Star', params: [['n', 'Points', 'int', 3, 24, 5], ['R', 'Outer radius', 'len', 1, 300, 20], ['r', 'Inner radius', 'len', 0.5, 300, 8]],
-    make: v => ({ closed: true, pts: Array.from({ length: 2 * v.n }, (_, i) => polar(i % 2 ? v.r : v.R, -Math.PI / 2 + Math.PI * i / v.n)) }) },
-  spiral: { label: 'Spiral (Archimedean)', params: [['r0', 'Start radius', 'len', 0, 100, 0], ['gap', 'Gap per turn', 'len', 0.5, 100, 4], ['turns', 'Turns', 'num', 0.5, 50, 4]],
-    make: v => { const n = Math.ceil(v.turns * 400); return { closed: false,
-      pts: Array.from({ length: n + 1 }, (_, i) => { const t = 2 * Math.PI * v.turns * i / n; return polar(v.r0 + v.gap * t / (2 * Math.PI), t); }) }; } },
+  hyperbola: { label: 'Hyperbola', params: [['a', 'Semi-axis a', 'len', 0.5, 300, 5], ['b', 'Semi-axis b', 'len', 0.5, 300, 5], ['Y', 'Half height Y', 'len', 1, 300, 12]],
+    reps: [{ id: 'ab', label: 'Semi-axes a and b', fields: ['a', 'b', 'Y'] },
+      { id: 'ae', label: 'a and eccentricity e', fields: ['a', ['e', 'Eccentricity e', 'num', 1.0001, 600], 'Y'],
+        from: s => ({ e: Math.hypot(s.a, s.b) / s.a }), to: (f, s) => ({ b: s.a * Math.sqrt(f.e * f.e - 1) }) },
+      { id: 'ac', label: 'a and focal distance c', fields: ['a', ['c', 'Focal distance c', 'len', 0.5, 425], 'Y'],
+        from: s => ({ c: Math.hypot(s.a, s.b) }), to: (f, s) => ({ b: Math.sqrt(Math.max(0, f.c * f.c - s.a * s.a)) }) }],
+    formula: () => 'x' + SQ + '/a' + SQ + ' ' + MINUS + ' y' + SQ + '/b' + SQ + ' = 1, asymptotes y = ' + PM + '(b/a)x, c' + SQ + ' = a' + SQ + ' + b' + SQ + ', e = c/a, drawn to |y| = Y',
+    also: s => { const c = Math.hypot(s.a, s.b); return 'a = ' + format(s.a) + ', b = ' + format(s.b) + ', c = ' + format(c) + ', e = ' + num(c / s.a) + ', foci F at ' + PM + 'c'; },
+    make: s => { const U = Math.asinh(s.Y / s.b), c = Math.hypot(s.a, s.b);
+      const branch = sx => Array.from({ length: N + 1 }, (_, i) => { const u = -U + 2 * U * i / N; return [sx * s.a * Math.cosh(u), s.b * Math.sinh(u)]; });
+      const X = s.a * Math.cosh(U);
+      return { closed: false, pts: branch(1), more: [branch(-1)], points: [[-c, 0, 'F'], [c, 0, 'F']],
+        guides: [[[-X, -X * s.b / s.a], [X, X * s.b / s.a]], [[-X, X * s.b / s.a], [X, -X * s.b / s.a]]] }; } },
+  star: { label: 'Star', params: [['n', 'Points n', 'int', 3, 24, 5], ['R', 'Outer radius R', 'len', 1, 300, 20], ['r', 'Inner radius r', 'len', 0.5, 300, 8]],
+    formula: s => 'corners at radius R and r in turn, every 180' + '\u00b0' + '/n = ' + deg(180 / s.n),
+    // Each point's angle: between the lines from an outer corner to the two inner corners beside it.
+    also: s => 'R = ' + format(s.R) + ', r = ' + format(s.r) + ', each point ' + deg(2 * Math.atan2(s.r * Math.sin(Math.PI / s.n), s.R - s.r * Math.cos(Math.PI / s.n)) * 180 / Math.PI),
+    make: s => ({ closed: true, pts: Array.from({ length: 2 * s.n }, (_, i) => polar(i % 2 ? s.r : s.R, -Math.PI / 2 + Math.PI * i / s.n)) }) },
+  spiral: { label: 'Spiral (Archimedean)', params: [['r0', 'Start radius r' + SUB0, 'len', 0, 100, 0], ['gap', 'Gap per turn g', 'len', 0.5, 100, 4], ['turns', 'Turns N', 'num', 0.5, 50, 4]],
+    reps: [{ id: 'g', label: 'Gap per turn g', fields: ['r0', 'gap', 'turns'] },
+      { id: 'R', label: 'Outer radius R', fields: ['r0', ['R', 'Outer radius R', 'len', 0.25, 5100], 'turns'],
+        from: s => ({ R: s.r0 + s.gap * s.turns }), to: (f, s) => ({ gap: (f.R - s.r0) / s.turns }) }],
+    formula: () => 'r = r' + SUB0 + ' + g' + THETA + '/(2' + PI_S + '), 0 ' + LE + ' ' + THETA + ' ' + LE + ' 2' + PI_S + 'N, R = r' + SUB0 + ' + gN',
+    also: s => 'r' + SUB0 + ' = ' + format(s.r0) + ', g = ' + format(s.gap) + ', N = ' + num(s.turns) + ', R = ' + format(s.r0 + s.gap * s.turns),
+    make: s => { const n = Math.ceil(s.turns * 400); return { closed: false,
+      pts: Array.from({ length: n + 1 }, (_, i) => { const t = 2 * Math.PI * s.turns * i / n; return polar(s.r0 + s.gap * t / (2 * Math.PI), t); }) }; } },
   // The path of a taut string unwound from a circle of radius r: x = r (cos t + t sin t), y = r (sin t - t cos t).
-  involute: { label: 'Involute of a circle', params: [['r', 'Circle radius', 'len', 1, 200, 6], ['turns', 'Turns', 'num', 0.1, 10, 1]],
-    make: v => { const T = 2 * Math.PI * v.turns, n = Math.ceil(v.turns * 800);
-      return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [v.r * (Math.cos(t) + t * Math.sin(t)), -v.r * (Math.sin(t) - t * Math.cos(t))]; }),
-        guides: [Array.from({ length: 401 }, (_, i) => polar(v.r, 2 * Math.PI * i / 400))], facts: 'Base circle dashed (the shape of gear teeth).' }; } },
+  involute: { label: 'Involute of a circle', params: [['r', 'Base radius r', 'len', 1, 200, 6], ['turns', 'Turns N', 'num', 0.1, 10, 1]],
+    reps: [{ id: 'N', label: 'Turns N', fields: ['r', 'turns'] },
+      { id: 'R', label: 'End radius R', fields: ['r', ['R', 'End radius R', 'len', 1, 12600]],
+        from: s => ({ R: s.r * Math.hypot(1, 2 * Math.PI * s.turns) }), to: (f, s) => ({ turns: Math.sqrt(Math.max(0, (f.R / s.r) ** 2 - 1)) / (2 * Math.PI) }) }],
+    formula: () => 'x = r(cos t + t sin t), y = r(sin t ' + MINUS + ' t cos t), 0 ' + LE + ' t ' + LE + ' 2' + PI_S + 'N; R = r' + ROOT + '(1 + (2' + PI_S + 'N)' + SQ + ')',
+    also: s => 'r = ' + format(s.r) + ', N = ' + num(s.turns) + ', R = ' + format(s.r * Math.hypot(1, 2 * Math.PI * s.turns)) + '; base circle dashed (the shape of gear teeth)',
+    make: s => { const T = 2 * Math.PI * s.turns, n = Math.ceil(s.turns * 800);
+      return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [s.r * (Math.cos(t) + t * Math.sin(t)), -s.r * (Math.sin(t) - t * Math.cos(t))]; }),
+        guides: [Array.from({ length: 401 }, (_, i) => polar(s.r, 2 * Math.PI * i / 400))] }; } },
   // The evolute (centres of curvature) of an ellipse with half axes a and b, shown dashed.
-  evolute: { label: 'Evolute of an ellipse', params: [['a', 'Ellipse half width', 'len', 1, 300, 20], ['b', 'Ellipse half height', 'len', 1, 300, 12]],
-    make: v => { const c = v.a * v.a - v.b * v.b;
-      return { closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [c / v.a * Math.cos(t) ** 3, -c / v.b * Math.sin(t) ** 3]; }),
-        guides: [Array.from({ length: 401 }, (_, i) => { const t = 2 * Math.PI * i / 400; return [v.a * Math.cos(t), v.b * Math.sin(t)]; })],
-        facts: 'The ellipse is dashed.' + (v.a === v.b ? ' A circle\'s evolute is its centre.' : '') }; } },
+  evolute: { label: 'Evolute of an ellipse', params: [['a', 'Ellipse half width a', 'len', 1, 300, 20], ['b', 'Ellipse half height b', 'len', 1, 300, 12]],
+    formula: () => 'x = ((a' + SQ + ' ' + MINUS + ' b' + SQ + ')/a) cos' + CUBE + 't, y = ((b' + SQ + ' ' + MINUS + ' a' + SQ + ')/b) sin' + CUBE + 't',
+    also: s => 'a = ' + format(s.a) + ', b = ' + format(s.b) + '; the ellipse is dashed' + (s.a === s.b ? '; a circle\'s evolute is its centre' : ''),
+    make: s => { const c = s.a * s.a - s.b * s.b;
+      return { closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N; return [c / s.a * Math.cos(t) ** 3, -c / s.b * Math.sin(t) ** 3]; }),
+        guides: [Array.from({ length: 401 }, (_, i) => { const t = 2 * Math.PI * i / 400; return [s.a * Math.cos(t), s.b * Math.sin(t)]; })] }; } },
   // The path of a point on a rolling circle: x = r (t - sin t), y = r (1 - cos t), rolling along the dashed line.
-  cycloid: { label: 'Cycloid', params: [['r', 'Rolling radius', 'len', 0.5, 100, 3], ['arches', 'Arches', 'int', 1, 10, 2]],
-    make: v => { const T = 2 * Math.PI * v.arches, n = 800 * v.arches, x0 = Math.PI * v.r * v.arches;
-      return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [v.r * (t - Math.sin(t)) - x0, -v.r * (1 - Math.cos(t)) + v.r]; }),
-        guides: [[[-x0, v.r], [x0, v.r]], Array.from({ length: 201 }, (_, i) => { const p = polar(v.r, 2 * Math.PI * i / 200); return [p[0] - x0 + Math.PI * v.r, p[1]]; })],
-        facts: 'Each arch is 8 r long. The rolling circle is dashed.' }; } },
+  cycloid: { label: 'Cycloid', params: [['r', 'Rolling radius r', 'len', 0.5, 100, 3], ['arches', 'Arches N', 'int', 1, 10, 2]],
+    reps: [{ id: 'r', label: 'Rolling radius r', fields: ['r', 'arches'] },
+      { id: 'W', label: 'Arch width W', fields: [['W', 'Arch width W', 'len', Math.PI, 200 * Math.PI], 'arches'], from: s => ({ W: 2 * Math.PI * s.r }), to: f => ({ r: f.W / (2 * Math.PI) }) },
+      { id: 'H', label: 'Arch height H', fields: [['H', 'Arch height H', 'len', 1, 200], 'arches'], from: s => ({ H: 2 * s.r }), to: f => ({ r: f.H / 2 }) }],
+    formula: () => 'x = r(t ' + MINUS + ' sin t), y = r(1 ' + MINUS + ' cos t), N arches; W = 2' + PI_S + 'r, H = 2r, each arch 8r long',
+    also: s => 'r = ' + format(s.r) + ', W = ' + format(2 * Math.PI * s.r) + ', H = ' + format(2 * s.r) + '; the rolling circle is dashed',
+    make: s => { const T = 2 * Math.PI * s.arches, n = 800 * s.arches, x0 = Math.PI * s.r * s.arches;
+      return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [s.r * (t - Math.sin(t)) - x0, -s.r * (1 - Math.cos(t)) + s.r]; }),
+        guides: [[[-x0, s.r], [x0, s.r]], Array.from({ length: 201 }, (_, i) => { const p = polar(s.r, 2 * Math.PI * i / 200); return [p[0] - x0 + Math.PI * s.r, p[1]]; })] }; } },
   // A hanging chain: y = a cosh(x / a), lowest point at the centre.
-  catenary: { label: 'Catenary (hanging chain)', params: [['a', 'Parameter a', 'len', 1, 300, 10], ['X', 'Half span', 'len', 1, 300, 20]],
+  catenary: { label: 'Catenary (hanging chain)', params: [['a', 'Parameter a', 'len', 1, 100000, 10], ['X', 'Half span X', 'len', 1, 300, 20]],
     // The span is limited to 20 a, where the sag is already 240 million times a: far off any screen.
-    make: v => { const X = Math.min(v.X, 20 * v.a);
-      return { closed: false, pts: Array.from({ length: N + 1 }, (_, i) => { const x = -X + 2 * X * i / N; return [x, -(v.a * Math.cosh(x / v.a) - v.a)]; }),
-        facts: 'y = a cosh(x/a); sag ' + format(v.a * Math.cosh(X / v.a) - v.a) + '.' + (X < v.X ? ' Half span limited to 20 a.' : '') }; } },
-  sine: { label: 'Sine wave', params: [['A', 'Amplitude', 'len', 0.5, 200, 8], ['L', 'Wavelength', 'len', 1, 500, 20], ['cycles', 'Cycles', 'num', 0.5, 50, 2]],
-    make: v => { const n = Math.ceil(v.cycles * 400), len = v.L * v.cycles; return { closed: false,
-      pts: Array.from({ length: n + 1 }, (_, i) => { const x = len * i / n; return [x - len / 2, -v.A * Math.sin(2 * Math.PI * x / v.L)]; }) }; } },
-  lissajous: { label: 'Lissajous curve', params: [['A', 'Half width', 'len', 1, 300, 20], ['B', 'Half height', 'len', 1, 300, 15], ['fa', 'Frequency x', 'int', 1, 20, 3], ['fb', 'Frequency y', 'int', 1, 20, 2], ['phase', 'Phase (degrees)', 'num', 0, 360, 90]],
-    make: v => ({ closed: true, crosses: true, pts: Array.from({ length: N * 2 }, (_, i) => { const t = 2 * Math.PI * i / (N * 2);
-      return [v.A * Math.sin(v.fa * t + v.phase * Math.PI / 180), v.B * Math.sin(v.fb * t)]; }) }) },
-  rose: { label: 'Rose curve', params: [['R', 'Radius', 'len', 1, 300, 20], ['n', 'n', 'int', 1, 20, 4], ['d', 'd', 'int', 1, 20, 1]],
+    fix: s => ({ X: Math.min(s.X, 20 * s.a) }),
+    reps: [{ id: 'a', label: 'Parameter a', fields: ['a', 'X'] },
+      { id: 'S', label: 'Span S and sag d', fields: [['S', 'Span S', 'len', 2, 600], ['d', 'Sag d', 'len', 0.001, 1e6]],
+        from: s => ({ S: 2 * s.X, d: s.a * (Math.cosh(s.X / s.a) - 1) }), to: f => ({ X: f.S / 2, a: catenaryA(f.S / 2, f.d) }) }],
+    formula: () => 'y = a cosh(x/a), sag d = a(cosh(X/a) ' + MINUS + ' 1), span S = 2X',
+    also: s => 'a = ' + format(s.a) + ', S = ' + format(2 * s.X) + ', d = ' + format(s.a * (Math.cosh(s.X / s.a) - 1)),
+    make: s => ({ closed: false, pts: Array.from({ length: N + 1 }, (_, i) => { const x = -s.X + 2 * s.X * i / N; return [x, -(s.a * Math.cosh(x / s.a) - s.a)]; }) }) },
+  sine: { label: 'Sine wave', params: [['A', 'Amplitude A', 'len', 0.5, 200, 8], ['L', 'Wavelength ' + LAMBDA, 'len', 1, 500, 20], ['cycles', 'Cycles N', 'num', 0.5, 50, 2]],
+    reps: [{ id: 'N', label: 'Cycles N', fields: ['A', 'L', 'cycles'] },
+      { id: 'len', label: 'Length ' + ELL, fields: ['A', 'L', ['len', 'Length ' + ELL, 'len', 0.5, 25000]], from: s => ({ len: s.L * s.cycles }), to: (f, s) => ({ cycles: f.len / s.L }) }],
+    formula: () => 'y = A sin(2' + PI_S + 'x/' + LAMBDA + '), ' + ELL + ' = N' + LAMBDA,
+    also: s => 'A = ' + format(s.A) + ', ' + LAMBDA + ' = ' + format(s.L) + ', N = ' + num(s.cycles) + ', ' + ELL + ' = ' + format(s.L * s.cycles),
+    make: s => { const n = Math.ceil(s.cycles * 400), len = s.L * s.cycles; return { closed: false,
+      pts: Array.from({ length: n + 1 }, (_, i) => { const x = len * i / n; return [x - len / 2, -s.A * Math.sin(2 * Math.PI * x / s.L)]; }) }; } },
+  lissajous: { label: 'Lissajous curve', params: [['A', 'Half width A', 'len', 1, 300, 20], ['B', 'Half height B', 'len', 1, 300, 15], ['fa', 'Frequency a', 'int', 1, 20, 3], ['fb', 'Frequency b', 'int', 1, 20, 2], ['phase', 'Phase ' + DELTA + ' (degrees)', 'num', 0, 360, 90]],
+    formula: () => 'x = A sin(at + ' + DELTA + '), y = B sin(bt)',
+    also: s => 'A = ' + format(s.A) + ', B = ' + format(s.B) + ', a = ' + s.fa + ', b = ' + s.fb + ', ' + DELTA + ' = ' + deg(s.phase),
+    make: s => ({ closed: true, crosses: true, pts: Array.from({ length: N * 2 }, (_, i) => { const t = 2 * Math.PI * i / (N * 2);
+      return [s.A * Math.sin(s.fa * t + s.phase * Math.PI / 180), s.B * Math.sin(s.fb * t)]; }) }) },
+  rose: { label: 'Rose curve', params: [['R', 'Radius R', 'len', 1, 300, 20], ['n', 'Numerator n', 'int', 1, 20, 4], ['d', 'Denominator d', 'int', 1, 20, 1]],
+    formula: () => 'r = R cos(k' + THETA + '), k = n/d',
     // Petals overlap when d > 1, so an area is given only for whole-number roses (d = 1):
     // n petals of total area pi R^2 / 4 when n is odd, 2n petals of pi R^2 / 2 when n is even.
+    also: s => 'R = ' + format(s.R) + ', k = ' + s.n + '/' + s.d + (s.d === 1 ? ', ' + (s.n % 2 ? s.n : 2 * s.n) + ' petals, area ' + formatArea(Math.PI * s.R * s.R / (s.n % 2 ? 4 : 2)) : ''),
     // The curve closes after pi d when n and d are both odd, otherwise after 2 pi d; going further retraces it.
-    make: v => { const turn = (v.n * v.d) % 2 ? Math.PI * v.d : 2 * Math.PI * v.d; return { closed: true, crosses: true, pts: Array.from({ length: N * v.d }, (_, i) => {
-      const t = turn * i / (N * v.d); return polar(v.R * Math.cos(v.n / v.d * t), t); }),
-      facts: 'r = R cos(' + v.n + '/' + v.d + ' t).' + (v.d === 1 ? ' Petals ' + (v.n % 2 ? v.n : 2 * v.n) + ', area ' + formatArea(Math.PI * v.R * v.R / (v.n % 2 ? 4 : 2)) + '.' : '') }; } },
-  superellipse: { label: 'Superellipse', params: [['a', 'Half width', 'len', 1, 300, 20], ['b', 'Half height', 'len', 1, 300, 14], ['e', 'Exponent', 'num', 0.5, 20, 4]],
-    make: v => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N, c = Math.cos(t), s = Math.sin(t);
-      return [v.a * Math.sign(c) * Math.pow(Math.abs(c), 2 / v.e), v.b * Math.sign(s) * Math.pow(Math.abs(s), 2 / v.e)]; }),
-      facts: '|x/a|^' + v.e + ' + |y/b|^' + v.e + ' = 1.' }) }
+    make: s => { const turn = (s.n * s.d) % 2 ? Math.PI * s.d : 2 * Math.PI * s.d; return { closed: true, crosses: true, pts: Array.from({ length: N * s.d }, (_, i) => {
+      const t = turn * i / (N * s.d); return polar(s.R * Math.cos(s.n / s.d * t), t); }) }; } },
+  superellipse: { label: 'Superellipse', params: [['a', 'Half width a', 'len', 1, 300, 20], ['b', 'Half height b', 'len', 1, 300, 14], ['e', 'Exponent n', 'num', 0.5, 20, 4]],
+    formula: () => '|x/a|' + SUPN + ' + |y/b|' + SUPN + ' = 1',
+    also: s => 'a = ' + format(s.a) + ', b = ' + format(s.b) + ', n = ' + num(s.e) + (s.e === 2 ? ' (an ellipse)' : ''),
+    make: s => ({ closed: true, pts: Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N, c = Math.cos(t), sn = Math.sin(t);
+      return [s.a * Math.sign(c) * Math.pow(Math.abs(c), 2 / s.e), s.b * Math.sign(sn) * Math.pow(Math.abs(sn), 2 / s.e)]; }) }) }
 };
+// The catenary parameter a for a half span X and sag d: d = a (cosh(X/a) - 1) falls as a grows,
+// so it is found by halving the interval (on a log scale) 200 times.
+function catenaryA(X, d) {
+  let lo = Math.log(1e-3), hi = Math.log(1e9);
+  for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2, a = Math.exp(m), sag = a * (Math.cosh(Math.min(X / a, 700)) - 1); if (sag > d) lo = m; else hi = m; }
+  return Math.exp((lo + hi) / 2);
+}
+// A shape's descriptions: the reps, or just its params when it has only one.
+const repsOf = name => SHAPES[name].reps || [{ id: 'p', label: 'Settings', fields: SHAPES[name].params.map(p => p[0]) }];
+// A field as a full parameter: [id, label, kind, min, max].
+const fieldOf = (name, f) => typeof f === 'string' ? SHAPES[name].params.find(p => p[0] === f) : f;
+// All values of one description (its fields), worked out from the params.
+function repValues(name, rep, s) { return Object.assign({}, s, rep.from ? rep.from(s) : {}); }
+// Change one field of a description, keep its other fields, and work the params back out (clamped to their limits).
+function editRep(name, rep, s, id, value) {
+  const f = repValues(name, rep, s); f[id] = value;
+  let out = Object.assign({}, s);
+  for (const fld of rep.fields) if (typeof fld === 'string') out[fld] = f[fld];
+  if (rep.to) Object.assign(out, rep.to(f, out));
+  for (const p of SHAPES[name].params) if (p[2] !== 'choice') out[p[0]] = Math.min(p[4], Math.max(p[3], out[p[0]]));
+  if (SHAPES[name].fix) Object.assign(out, SHAPES[name].fix(out));
+  return out;
+}
 
-// Dimension lines drawn on each shape: [x1, y1, x2, y2, name, value in mm], in mm around the centre
-// (y downwards). Each line is exactly as long as its value; the tests check this.
+// Dimension lines drawn on each shape for the chosen description: [x1, y1, x2, y2, name, value in mm],
+// in mm around the centre (y downwards). Each line is exactly as long as its value; the tests check this.
+// The name is the symbol of the field it shows.
 const DIMS = {
-  polygon: v => [[0, 0, 0, -v.R, 'R', v.R]],
-  rectangle: v => {
-    const r = Math.min(v.r, v.w / 2, v.h / 2), cx = v.w / 2 - r, cy = -v.h / 2 + r, d = r / Math.SQRT2;
-    return [[-v.w / 2, v.h / 2 + 4, v.w / 2, v.h / 2 + 4, 'w', v.w], [v.w / 2 + 4, -v.h / 2, v.w / 2 + 4, v.h / 2, 'h', v.h]]
+  polygon: (s, rep) => {
+    if (rep === 'r') { const p = polar(s.R * Math.cos(Math.PI / s.n), -Math.PI / 2 + Math.PI / s.n); return [[0, 0, p[0], p[1], 'r', s.R * Math.cos(Math.PI / s.n)]]; }
+    if (rep === 's') {
+      // Along the side from corner 0 to corner 1, 3 mm outside it.
+      const a = polar(s.R, -Math.PI / 2), b = polar(s.R, -Math.PI / 2 + 2 * Math.PI / s.n), m = polar(1, -Math.PI / 2 + Math.PI / s.n);
+      return [[a[0] + 3 * m[0], a[1] + 3 * m[1], b[0] + 3 * m[0], b[1] + 3 * m[1], 's', 2 * s.R * Math.sin(Math.PI / s.n)]];
+    }
+    return [[0, 0, 0, -s.R, 'R', s.R]];
+  },
+  rectangle: (s, rep) => {
+    const r = Math.min(s.r, s.w / 2, s.h / 2), cx = s.w / 2 - r, cy = -s.h / 2 + r, d = r / Math.SQRT2;
+    return (rep === 'd' ? [[-s.w / 2, s.h / 2, s.w / 2, -s.h / 2, 'd', Math.hypot(s.w, s.h)]]
+      : [[-s.w / 2, s.h / 2 + 4, s.w / 2, s.h / 2 + 4, 'w', s.w], [s.w / 2 + 4, -s.h / 2, s.w / 2 + 4, s.h / 2, 'h', s.h]])
       .concat(r > 0 ? [[cx, cy, cx + d, cy - d, 'r', r]] : []);
   },
-  ellipse: v => [[0, 0, v.a, 0, 'a', v.a], [0, 0, 0, -v.b, 'b', v.b]],
-  parabola: v => [[0, 0, 0, -v.f, 'f', v.f], [0, 4, v.X, 4, 'X', v.X]],
-  hyperbola: v => { const X = v.a * Math.cosh(Math.asinh(v.Y / v.b));
-    return [[0, 0, v.a, 0, 'a', v.a], [v.a, 0, v.a, -v.b, 'b', v.b], [X + 4, 0, X + 4, -v.Y, 'Y', v.Y]]; },
-  star: v => { const p = polar(v.r, -Math.PI / 2 + Math.PI / v.n); return [[0, 0, 0, -v.R, 'R', v.R], [0, 0, p[0], p[1], 'r', v.r]]; },
-  spiral: v => { const m = Math.floor(v.turns);
-    return (v.r0 > 0 ? [[0, 0, v.r0, 0, 'r0', v.r0]] : []).concat(m >= 1 ? [[v.r0 + v.gap * (m - 1), 0, v.r0 + v.gap * m, 0, 'gap', v.gap]] : []); },
-  involute: v => [[0, 0, v.r, 0, 'r', v.r]],
-  evolute: v => [[0, 0, v.a, 0, 'a', v.a], [0, 0, 0, -v.b, 'b', v.b]],
-  cycloid: v => { const xc = -Math.PI * v.r * v.arches + Math.PI * v.r; return [[xc, 0, xc, v.r, 'r', v.r]]; },
-  catenary: v => [[0, 0, 0, v.a, 'a', v.a], [0, 0, Math.min(v.X, 20 * v.a), 0, 'X', Math.min(v.X, 20 * v.a)]],
-  sine: v => { const len = v.L * v.cycles, xp = -len / 2 + v.L / 4;
-    return [[xp, 0, xp, -v.A, 'A', v.A]].concat(v.cycles >= 1.25 ? [[xp, -v.A - 3, xp + v.L, -v.A - 3, 'L', v.L]] : []); },
-  lissajous: v => [[0, 0, v.A, 0, 'A', v.A], [0, 0, 0, -v.B, 'B', v.B]],
-  rose: v => [[0, 0, v.R, 0, 'R', v.R]],
-  superellipse: v => [[0, 0, v.a, 0, 'a', v.a], [0, 0, 0, -v.b, 'b', v.b]]
+  ellipse: (s, rep) => { const c = Math.sqrt(s.a * s.a - s.b * s.b);
+    return [[0, 0, s.a, 0, 'a', s.a]].concat(rep === 'ab' || c === 0 ? [[0, 0, 0, -s.b, 'b', s.b]] : [[0, 6, c, 6, 'c', c]]); },
+  parabola: (s, rep) => rep === 'h' ? [[0, 4, s.X, 4, 'X', s.X], [0, 0, 0, -s.X * s.X / (4 * s.f), 'h', s.X * s.X / (4 * s.f)]]
+    : [[0, 0, 0, -s.f, 'f', s.f], [0, 4, s.X, 4, 'X', s.X]],
+  hyperbola: (s, rep) => { const X = s.a * Math.cosh(Math.asinh(s.Y / s.b)), c = Math.hypot(s.a, s.b);
+    return [[0, 0, s.a, 0, 'a', s.a]].concat(rep === 'ab' ? [[s.a, 0, s.a, -s.b, 'b', s.b]] : [[0, 6, c, 6, 'c', c]], [[X + 4, 0, X + 4, -s.Y, 'Y', s.Y]]); },
+  star: s => { const p = polar(s.r, -Math.PI / 2 + Math.PI / s.n); return [[0, 0, 0, -s.R, 'R', s.R], [0, 0, p[0], p[1], 'r', s.r]]; },
+  spiral: (s, rep) => { const m = Math.floor(s.turns);
+    if (rep === 'R') { const R = s.r0 + s.gap * s.turns, p = polar(R, 2 * Math.PI * s.turns); return [[0, 0, p[0], p[1], 'R', R]]; }
+    return (s.r0 > 0 ? [[0, 0, s.r0, 0, 'r' + SUB0, s.r0]] : []).concat(m >= 1 ? [[s.r0 + s.gap * (m - 1), 0, s.r0 + s.gap * m, 0, 'g', s.gap]] : []); },
+  involute: (s, rep) => { const T = 2 * Math.PI * s.turns, p = [s.r * (Math.cos(T) + T * Math.sin(T)), -s.r * (Math.sin(T) - T * Math.cos(T))];
+    return [[0, 0, s.r, 0, 'r', s.r]].concat(rep === 'R' ? [[0, 0, p[0], p[1], 'R', Math.hypot(p[0], p[1])]] : []); },
+  evolute: s => [[0, 0, s.a, 0, 'a', s.a], [0, 0, 0, -s.b, 'b', s.b]],
+  cycloid: (s, rep) => { const x0 = -Math.PI * s.r * s.arches, xc = x0 + Math.PI * s.r;
+    if (rep === 'W') return [[x0, s.r + 3, x0 + 2 * Math.PI * s.r, s.r + 3, 'W', 2 * Math.PI * s.r]];
+    if (rep === 'H') return [[xc, s.r, xc, -s.r, 'H', 2 * s.r]];
+    return [[xc, 0, xc, s.r, 'r', s.r]]; },
+  catenary: (s, rep) => { const d = s.a * (Math.cosh(s.X / s.a) - 1);
+    return rep === 'S' ? [[-s.X, -d - 3, s.X, -d - 3, 'S', 2 * s.X], [0, 0, 0, -d, 'd', d]] : [[0, 0, 0, s.a, 'a', s.a], [0, 0, s.X, 0, 'X', s.X]]; },
+  sine: (s, rep) => { const len = s.L * s.cycles, xp = -len / 2 + s.L / 4;
+    return [[xp, 0, xp, -s.A, 'A', s.A]].concat(s.cycles >= 1.25 ? [[xp, -s.A - 3, xp + s.L, -s.A - 3, LAMBDA, s.L]] : [],
+      rep === 'len' ? [[-len / 2, s.A + 3, len / 2, s.A + 3, ELL, len]] : []); },
+  lissajous: s => [[0, 0, s.A, 0, 'A', s.A], [0, 0, 0, -s.B, 'B', s.B]],
+  rose: s => [[0, 0, s.R, 0, 'R', s.R]],
+  superellipse: s => [[0, 0, s.a, 0, 'a', s.a], [0, 0, 0, -s.b, 'b', s.b]]
 };
+
+// The compass's descriptions of a circle: [label, kind, min, max, from r, to r].
+const CIRCLE = { r: ['Radius r', 'len', 0.5, 400, r => r, x => x], d: ['Diameter d', 'len', 1, 800, r => 2 * r, x => x / 2],
+  C: ['Circumference C', 'len', Math.PI, 800 * Math.PI, r => 2 * Math.PI * r, x => x / (2 * Math.PI)],
+  A: ['Area A', 'area', Math.PI / 4, 160000 * Math.PI, r => Math.PI * r * r, x => Math.sqrt(x / Math.PI)] };
+const COMPASS_R = 20;   // the starting radius: 40 mm across fits the narrowest screen
+function currentRep(v) { const reps = repsOf(v.shape || 'polygon'); return reps.find(r => r.id === v['rep.' + v.shape]) || reps[0]; }
 
 // ---- Tools ----
 // A parameter is [id, label, kind, min, max, default] (lengths in mm) or [id, label, 'choice', options, default]
@@ -388,10 +514,29 @@ const TOOLS = {
   ruler: { label: 'Ruler', params: () => [] },
   square: { label: 'Set square', params: () => [['type', 'Angles', 'choice', [['45', '45-45-90'], ['3060', '30-60-90']], '45'], ['L', 'Long leg', 'len', 10, 400, 60]] },
   protractor: { label: 'Protractor', params: () => [] },
-  compass: { label: 'Compass (circle)', params: () => [['r', 'Radius', 'len', 0.5, 400, 25], ['grid', '10 mm grid', 'bool', false]] },
+  // A circle described by r, d, C or A: one radius is kept, and the chosen field is worked out from it.
+  compass: { label: 'Compass (circle)', params: v => {
+    const c = CIRCLE[v.rep] || CIRCLE.r;
+    return [['rep', 'Described by', 'choice', Object.keys(CIRCLE).map(id => [id, CIRCLE[id][0]]), 'r'], ['r', 'Radius r', 'hidden', COMPASS_R],
+      ['c.' + (v.rep || 'r'), c[0], c[1], c[2], c[3], null, { get: v => c[4](v.r), set: (v, n) => { v.r = Math.min(400, Math.max(0.5, c[5](n))); } }],
+      ['grid', '10 mm grid', 'bool', false]];
+  } },
+  // The fields shown are those of the chosen description. Each is linked to the shape's own params
+  // (kept hidden), so editing one keeps every description consistent.
   shapes: { label: 'Shapes and curves',
-    params: v => [['shape', 'Shape', 'choice', Object.keys(SHAPES).map(k => [k, SHAPES[k].label]), 'polygon']]
-      .concat(SHAPES[v.shape || 'polygon'].params.map(p => [v.shape + '.' + p[0]].concat(p.slice(1))), [['dims', 'Show sizes', 'bool', true], ['grid', '10 mm grid', 'bool', false]]) },
+    params: v => {
+      const name = v.shape || 'polygon', reps = repsOf(name), rep = currentRep(v);
+      const out = [['shape', 'Shape', 'choice', Object.keys(SHAPES).map(k => [k, SHAPES[k].label]), 'polygon']];
+      if (reps.length > 1) out.push(['rep.' + name, 'Described by', 'choice', reps.map(r => [r.id, r.label]), reps[0].id]);
+      for (const p of SHAPES[name].params) out.push([name + '.' + p[0], p[1], 'hidden', p[5]]);
+      for (const f of rep.fields) {
+        const p = fieldOf(name, f);
+        out.push([name + '.' + rep.id + '.' + p[0], p[1], p[2], p[3], p[4], null, {
+          get: v => repValues(name, rep, shapeValues(v))[p[0]],
+          set: (v, n) => { const s = editRep(name, rep, shapeValues(v), p[0], n); for (const id in s) v[name + '.' + id] = s[id]; } }]);
+      }
+      return out.concat([['dims', 'Show sizes', 'bool', true], ['grid', '10 mm grid', 'bool', false]]);
+    } },
   fasteners: { label: 'Nuts, bolts and washers',
     params: v => {
       const inch = v.system === 'inch', list = inch ? INCH : METRIC;
@@ -643,7 +788,7 @@ TOOLS.range = { label: 'Range finder',
 function values(tool) {
   const v = state.values[tool] || (state.values[tool] = {});
   for (let guard = 0; guard < 3; guard++) {   // params can depend on values, so settle twice
-    for (const p of TOOLS[tool].params(v)) if (!(p[0] in v)) v[p[0]] = p[p.length - 1];
+    for (const p of TOOLS[tool].params(v)) if (!(p[0] in v) && !p[6]) v[p[0]] = p[p.length - 1];   // linked fields (p[6]) keep no value of their own
   }
   return v;
 }
@@ -669,7 +814,8 @@ function canvasHeight(k, w) {
   }
   const v = values(state.tool);
   const base = Math.max(200, Math.round(window.innerHeight * 0.55));
-  if (state.tool === 'shapes') { const bx = shapeBox(v, k); return Math.max(base, Math.ceil((bx[3] - bx[1] + 8) * k)); }
+  if (state.tool === 'shapes') { const bx = shapeBox(v, k), hh = shapeHeader(v, k, w).length * 4 * k + 2 * k; return Math.max(base, Math.ceil(hh + (bx[3] - bx[1] + 8) * k)); }
+  if (state.tool === 'compass') return Math.max(base, Math.ceil((2 * v.r + 16) * k + headerLines(['d = 2r, C = 2' + PI_S + 'r, A = ' + PI_S + 'r' + SQ], k, w).length * 4 * k));
   if (state.tool === 'square') return Math.max(base, Math.ceil(v.L * k) + 4);
   if (CARDS[state.tool]) return Math.max(120, Math.ceil(cardLayout(k, w, cardItems(state.tool, v)).height));
   if (state.tool === 'range') return Math.max(120, Math.ceil(rangeLayout(k, w, rangeSetup(v)).height));
@@ -729,13 +875,47 @@ function shapeBox(v, k) {
   const sv = shapeValues(v), s = SHAPES[v.shape].make(sv), b = [Infinity, Infinity, -Infinity, -Infinity];
   const add = (x, y) => { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); };
   for (const line of [s.pts].concat(s.more || [], s.guides || [])) for (const [x, y] of line) add(x, y);
-  if (v.dims) for (const d of DIMS[v.shape](sv)) {
+  for (const [x, y] of s.points || []) { add(x, y - 3); add(x + 3, y); }
+  if (v.dims) for (const d of DIMS[v.shape](sv, currentRep(v).id)) {
     add(d[0], d[1]); add(d[2], d[3]);
     const L = dimLabel(d, k), x0 = L.align === 'left' ? L.x : L.align === 'right' ? L.x - L.w : L.x - L.w / 2;
     add(x0, L.y - L.h / 2); add(x0 + L.w, L.y + L.h / 2);
   }
   return b;
 }
+
+// The formula lines at the top of a drawing, wrapped at its width.
+function headerLines(strs, k, w) {
+  ctx.font = Math.max(10, Math.round(3.2 * k * 0.8)) + 'px system-ui, sans-serif';
+  const out = [];
+  for (const str of strs.filter(Boolean)) {
+    // Break after a comma or semicolon where possible, so each equation stays whole; inside a part too
+    // long for a line, break between words.
+    let line = '';
+    for (const part of str.split(/(?<=[,;]) /)) {
+      const next = line ? line + ' ' + part : part;
+      if (ctx.measureText(next).width <= w - 2) { line = next; continue; }
+      if (line) out.push(line);
+      line = '';
+      for (const word of part.split(' ')) {
+        const nw = line ? line + ' ' + word : word;
+        if (line && ctx.measureText(nw).width > w - 2) { out.push(line); line = word; } else line = nw;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+function shapeHeader(v, k, w) {
+  const rep = currentRep(v), r = repValues(v.shape, rep, shapeValues(v));
+  // The unitless fields of the chosen description (n, e, w/h ...) have no dimension line, so their values go here.
+  const plain = rep.fields.map(f => fieldOf(v.shape, f)).filter(p => p[2] === 'num' || p[2] === 'int')
+    .map(p => symbolOf(p[1]) + ' = ' + num(r[p[0]]));
+  return headerLines([SHAPES[v.shape].formula(shapeValues(v)), plain.join(', ')], k, w);
+}
+// The symbol at the end of a label, such as 'e' in 'Eccentricity e' (a note in brackets is skipped).
+const symbolOf = label => label.replace(/ \(.*\)$/, '').split(' ').pop();
+function drawHeader(lines, k) { ctx.fillStyle = colors.dim; lines.forEach((l, i) => text(l, 0, (i + 1) * 4 * k, k * 0.8)); ctx.fillStyle = colors.fg; return lines.length * 4 * k + 2 * k; }
 
 function cross(x, y, size) {
   ctx.beginPath(); ctx.moveTo(x - size, y); ctx.lineTo(x + size, y); ctx.moveTo(x, y - size); ctx.lineTo(x, y + size); ctx.stroke();
@@ -851,29 +1031,44 @@ const DRAW = {
   },
 
   compass(k, w, h, v) {
-    const t = state.tap.compass || { x: w / 2, y: h / 2 };
+    const formula = 'd = 2r, C = 2' + PI_S + 'r, A = ' + PI_S + 'r' + SQ;
+    const hh = drawHeader(headerLines([formula], k, w), k);
+    const t = state.tap.compass || { x: w / 2, y: hh + (h - hh) / 2 + 2.5 * k };
     if (v.grid) grid(k, w, h, t.x, t.y);
     ctx.beginPath(); ctx.arc(t.x, t.y, v.r * k, 0, 2 * Math.PI); ctx.stroke();
     cross(t.x, t.y, 2 * k);
-    dimension([0, 0, v.r, 0, 'r', v.r], k, t.x, t.y);
-    return 'Radius ' + format(v.r) + ', diameter ' + format(2 * v.r) + ', circumference ' + format(2 * Math.PI * v.r) +
-      ', area ' + formatArea(Math.PI * v.r * v.r) + '. Tap to move the centre.';
+    // The chosen description: a line for r or d; C and A are written above the circle.
+    if (v.rep === 'd') dimension([-v.r, 0, v.r, 0, 'd', 2 * v.r], k, t.x, t.y);
+    else dimension([0, 0, v.r, 0, 'r', v.r], k, t.x, t.y);
+    if (v.rep === 'C' || v.rep === 'A') {
+      ctx.fillStyle = colors.dim; ctx.textBaseline = 'bottom';
+      text(v.rep === 'C' ? 'C = ' + format(2 * Math.PI * v.r) : 'A = ' + formatArea(Math.PI * v.r * v.r), t.x, t.y - v.r * k - 1 * k, k * 0.8, 'center');
+      ctx.textBaseline = 'alphabetic'; ctx.fillStyle = colors.fg;
+    }
+    return 'Radius r = ' + format(v.r) + ', diameter d = ' + format(2 * v.r) + ', circumference C = ' + format(2 * Math.PI * v.r) +
+      ', area A = ' + formatArea(Math.PI * v.r * v.r) + '; ' + formula + '. Tap to move the centre.';
   },
 
   shapes(k, w, h, v) {
-    // Until tapped, the centre is placed so that the whole drawing sits in the middle.
-    const bx = shapeBox(v, k), t = state.tap.shapes || { x: w / 2 - (bx[0] + bx[2]) / 2 * k, y: h / 2 - (bx[1] + bx[3]) / 2 * k };
+    // The formula on top; until tapped, the centre is placed so that the whole drawing sits in the middle below it.
+    const hh = drawHeader(shapeHeader(v, k, w), k), rep = currentRep(v), sv = shapeValues(v), def = SHAPES[v.shape];
+    const bx = shapeBox(v, k), t = state.tap.shapes || { x: w / 2 - (bx[0] + bx[2]) / 2 * k, y: hh + (h - hh) / 2 - (bx[1] + bx[3]) / 2 * k };
     if (v.grid) grid(k, w, h, t.x, t.y);
-    const s = SHAPES[v.shape].make(shapeValues(v));
+    const s = def.make(sv);
     // Guides (asymptotes, base circles) are dashed; a second branch is drawn like the first.
     for (const g of s.guides || []) { ctx.setLineDash([1.5 * k, 1.5 * k]); poly(g, k, t.x, t.y, false); ctx.setLineDash([]); }
     for (const b of s.more || []) poly(b, k, t.x, t.y, false);
     poly(s.pts, k, t.x, t.y, s.closed);
     cross(t.x, t.y, 1.5 * k);
-    if (v.dims) for (const d of DIMS[v.shape](shapeValues(v))) dimension(d, k, t.x, t.y);
+    // Points such as foci: a dot and its name.
+    for (const [x, y, name] of s.points || []) {
+      ctx.beginPath(); ctx.arc(t.x + x * k, t.y + y * k, 0.6 * k, 0, 2 * Math.PI); ctx.fill();
+      text(name, t.x + x * k + 1 * k, t.y + y * k - 1 * k, k * 0.8);
+    }
+    if (v.dims) for (const d of DIMS[v.shape](sv, rep.id)) dimension(d, k, t.x, t.y);
     // The shoelace area is only right for shapes that don't cross themselves.
     const len = pathLength(s.pts, s.closed);
-    return [(s.closed && !s.crosses ? 'Perimeter ' + format(len) + ', area ' + formatArea(pathArea(s.pts)) : (s.more ? 'Length of each branch ' : 'Length ') + format(len)) + '.',
+    return [def.formula(sv) + '.', def.also(sv) + '.', (s.closed && !s.crosses ? 'Perimeter ' + format(len) + ', area ' + formatArea(pathArea(s.pts)) : (s.more ? 'Length of each branch ' : 'Length ') + format(len)) + '.',
       s.facts, 'Tap to move it.'].filter(Boolean).join(' ');
   },
 
@@ -993,11 +1188,13 @@ function render() { updateText(draw()); document.getElementById('info').textCont
 const paramsBox = document.getElementById('params');
 function buildParams() {
   paramsBox.replaceChildren();
-  const v = values(state.tool);
+  const v = values(state.tool), shows = [];
   for (const p of TOOLS[state.tool].params(v)) {
-    const [id, label, kind] = p;
+    const [id, label, kind] = p, link = p[6];
+    if (kind === 'hidden') continue;
     const lab = document.createElement('label');
-    lab.append(label + (kind === 'len' ? ' (' + (state.unit === 'in' ? 'inch' : state.unit) + ')' : '') + ' ');
+    const unitName = state.unit === 'in' ? 'inch' : state.unit;
+    lab.append(label + (kind === 'len' ? ' (' + unitName + ')' : kind === 'area' ? ' (sq ' + unitName + ')' : '') + ' ');
     let el;
     if (kind === 'choice') {
       el = document.createElement('select');
@@ -1012,22 +1209,27 @@ function buildParams() {
       el.addEventListener('change', () => { v[id] = el.checked; render(); });
       lab.prepend(el); paramsBox.appendChild(lab); continue;
     } else {
-      // Numbers: lengths are typed in the chosen unit and kept in mm. Out-of-range values are
-      // clamped; text that isn't a number is ignored and the last good value stays.
+      // Numbers: lengths are typed in the chosen unit and kept in mm (areas in sq mm). Out-of-range
+      // values are clamped; text that isn't a number is ignored and the last good value stays.
+      // A linked field (link) keeps no value: it reads and writes the values it is worked out from.
       el = document.createElement('input');
       el.type = 'number'; el.inputMode = 'decimal'; el.step = 'any'; el.autocomplete = 'off'; el.spellcheck = false;
-      const [min, max] = [p[3], p[4]];
-      const show = () => { el.value = String(kind === 'len' ? +toUnit(v[id]).toFixed(4) : v[id]); };
-      show();
-      el.min = String(kind === 'len' ? +toUnit(min).toFixed(4) : min);
-      el.max = String(kind === 'len' ? +toUnit(max).toFixed(4) : max);
+      const [min, max] = [p[3], p[4]], f = kind === 'len' ? UNIT_MM[state.unit] : kind === 'area' ? UNIT_MM[state.unit] ** 2 : 1;
+      const get = () => link ? link.get(v) : v[id];
+      const show = () => { el.value = String(+(get() / f).toFixed(4)); };
+      show(); shows.push([el, show]);
+      el.min = String(+(min / f).toFixed(4));
+      el.max = String(+(max / f).toFixed(4));
       el.addEventListener('input', () => {
         if (el.value.trim() === '') return;
         let n = Number(el.value);
         if (!Number.isFinite(n)) return;
-        if (kind === 'len') n *= UNIT_MM[state.unit];
+        n *= f;
         if (kind === 'int') n = Math.round(n);
-        v[id] = Math.min(max, Math.max(min, n));
+        n = Math.min(max, Math.max(min, n));
+        if (link) link.set(v, n); else v[id] = n;
+        // The other fields follow (a limit or a rule such as b <= a can change them too).
+        for (const [other, sh] of shows) if (other !== el) sh();
         render();
       });
       el.addEventListener('change', show);
