@@ -9,3 +9,5 @@
 - **Plausibility ranges in data tests need checking against the standard itself.** ISO 4032's M5 nut is 0.94 d high while the others are about 0.8 d, so a "0.75 to 0.9 d" rule was wrong, not the data.
 - **`touch-action: none` on a large element can trap a phone user.** When the drawing filled the screen, no swipe could scroll the page and it looked frozen. Use `pan-y` and handle `pointercancel`; and test pages taller than the screen on a phone-sized viewport. **(general)**
 - **Design for the real object, not the drawing.** A screen is glass people care about and can't see through; "lay the bolt on the circle" read well but is a bad way to use a phone. Ask how a tool is physically held before writing its instructions. **(general)**
+
+- **The physical edge of a screen is not a reference (general).** Glass reaches past the display, corners are rounded, cut-outs and curved sides hide pixels, and none of it is visible once the screen is lit. A true-scale drawing should start at a line it draws itself, inside the safe area, and say so.

@@ -6,12 +6,12 @@ A ruler and drawing tools at true physical size on iPhone, iPad and Google Pixel
 
 All tools share the screen scale (below) and the unit (mm, cm or inch).
 
-- **Ruler:** along the width of the screen (parallel to the address bar), from the left edge. Tap to read a distance.
-- **Set square:** a 45-45-90 or 30-60-90 triangle with its right angle in the top-left corner, so both legs lie along the real screen edges, with ticks on both legs. Long leg 10 to 400 mm.
+- **Ruler:** along the width of the screen (parallel to the address bar), from a drawn 0 line just inside the display. Tap to read a distance.
+- **Set square:** a 45-45-90 or 30-60-90 triangle with its right angle at the 0 line, with ticks on both legs. Long leg 10 to 400 mm.
 - **Protractor:** a half circle with a mark every degree, as large as the page allows. Hold a part just above the screen with its corner over the centre mark and tap where its other side points; it reads the angle both ways round.
 - **Compass:** a circle of a typed radius (0.5 to 400 mm) with its diameter, circumference and area. Tap to move the centre. Optional 10 mm grid.
 - **Shapes and curves:** regular polygon, rectangle with rounded corners, ellipse, parabola (with its focus), hyperbola (both branches and asymptotes), star, Archimedean spiral, involute of a circle, evolute of an ellipse, cycloid, catenary, sine wave, Lissajous curve, rose curve and superellipse, with typed sizes. Each shows its sizes on the drawing as labelled dimension lines (R, a, b, f and so on; a switch hides them) and its length (or perimeter and area, for shapes that don't cross themselves). Tap to move it. Optional 10 mm grid.
-- **Nuts, bolts and washers:** metric sizes M1.6 to M36 (hex nuts, hex bolt heads, washers, socket head cap screws, top and side views) and inch UNC sizes 1/4" to 1" (hex nuts), plus a size gauge (a circle per thread diameter, to identify a bolt by holding its end just above them) and a thread pitch comb down the left edge of the screen, so a bolt can be held beside the phone.
+- **Nuts, bolts and washers:** metric sizes M1.6 to M36 (hex nuts, hex bolt heads, washers, socket head cap screws, top and side views) and inch UNC sizes 1/4" to 1" (hex nuts), plus a size gauge (a circle per thread diameter, to identify a bolt by holding its end just above them) and a thread pitch comb down the 0 line, so a bolt can be laid gently along its teeth.
 - **Reference cards**, each item drawn at true size in rows; tap an item to read its size (all items and sources are in [CARDS.md](CARDS.md)):
   - **Drills and taps:** metric drills 1 to 13 mm, inch drills 1/16" to 1/2", tap drills for metric coarse and UNC threads.
   - **Wire gauges:** AWG 0 to 30, metric cross-sections 0.5 to 25 sq mm.
@@ -26,13 +26,13 @@ All tools share the screen scale (below) and the unit (mm, cm or inch).
 
 **Live page:** https://wzhang40.github.io/phone-ruler/
 
-## Keep things off the glass
+## Using it on glass
 
-A phone screen is fragile glass, you can't see through it, and it should stay clean. So nothing in this page asks you to put things on it:
+A phone screen is fragile glass, you can't see through it, and it should stay clean. The same sheet of glass also covers the cameras, sensors and a border around the display, and on some models its sides curve away. So:
 
 - **Hold things just above the screen and look straight down.** Looking at an angle shifts them. Height makes them look bigger: with your eye 30 cm away, every 3 mm above the glass adds about 1% (the size grows by eye distance / (eye distance - height)).
-- **Or line them up with the left edge of the screen,** where every scale starts at 0. The thread pitch comb runs down that edge, so a bolt can be held beside the phone instead of over it.
-- **The range finder never needs contact:** you compare a distant object with the scale along the phone's edge.
+- **Or gently place a clean, light object on the screen,** with nothing sharp or gritty, and line its end up with the drawn 0 line, not with the edge of the glass. The 0 line sits 5 mm inside the display's safe area (8 mm on the Pixel 6 Pro and 7 Pro, whose sides curve), so the scale stays on the flat part of the glass, clear of rounded corners and cut-outs. The grey strips outside it hold no marks.
+- **The range finder never needs contact:** you compare a distant object with the scale on the screen.
 - **Tap or drag with a clean finger,** never a tool, to set marks.
 
 ## How to use it
@@ -40,7 +40,7 @@ A phone screen is fragile glass, you can't see through it, and it should stay cl
 1. Open the page. It tries to recognise the device and says how it decided.
 2. If it can't tell, or guesses wrong, choose your device from the list.
 3. Choose a tool and mm, cm or inch.
-4. Check the scale once: open "Screen scale", tick the bank card box and hold a real bank card (85.60 x 53.98 mm, ISO/IEC 7810 ID-1) flat just above the outline, lined up with the left edge of the screen, or hold a real ruler just above the ruler. If it is off, use the fine adjustment.
+4. Check the scale once: open "Screen scale", tick the bank card box and hold a real bank card (85.60 x 53.98 mm, ISO/IEC 7810 ID-1) flat just above the outline (or place it gently on it), lined up with the 0 line, or hold a real ruler just above the ruler. If it is off, use the fine adjustment.
 
 ## How it works, in one paragraph
 
@@ -65,7 +65,7 @@ Browsers don't say how big a pixel is. But each device's spec sheet gives its pa
 - **Drawings are limited by the screen.** A shape larger than the page is cut off; a set square longer than the screen is wider than the page (the page says so).
 - **Fastener sizes are nominal** (the basic or maximum size in the standard), not measured parts. Real parts vary within the standard's tolerances, usually by less than 0.5 mm, and other standards (such as DIN 934 nuts, with 17 mm across flats for M10 where ISO 4032 has 16 mm) differ.
 - **Curve lengths and areas are computed from 2,000 or more points along the curve,** and checked against exact formulas in the tests (to 0.01% or better).
-- **Rounded corners and camera cut-outs** may hide the first millimetres at the edge. The 0 mark is at the left edge of the screen.
+- **Every scale starts at a drawn 0 line,** 5 mm inside the display's safe area, or 8 mm on the curved-edge Pixel 6 Pro and 7 Pro (an estimate of the curved strip, not a published figure). Rounded corners, cut-outs and curved glass lie outside it, so they shift nothing. The drawing width is the display width minus both margins.
 
 ## Device data
 
@@ -178,7 +178,8 @@ Inch, UNC threads per inch (ASME B1.1) and finished hex nuts (ASME B18.2.2), bas
 | Every reference card item is listed in CARDS.md exactly as the page describes it, is drawn at the size its description gives, fits in the drawing, and shows its size when tapped | Tested automatically |
 | Published values (AWG 0, 10, 24; ring size 7; M6 and 1/4-20 tap drills; quarter, 2 euro, AA, CR2032, 18650, A4, 0805, NPS 1/2) appear in CARDS.md as printed in the sources | Tested automatically |
 | Range finder distance = size x eye distance / span; font sizes are pt / 72 inch | Tested automatically; the range finder's real-world accuracy has not been measured |
-| No instruction on the page or in these documents asks you to lay, rest or press anything on the screen | Tested automatically (a list of words such as "lay" and "against the screen") |
+| Every scale starts at a drawn 0 line inside the display, and every instruction that places something on the glass says to do it gently | Tested automatically (no "left edge of the screen"; "gently" next to any place/lay/rest on) |
+| The 0 line is 5 mm inside the display (8 mm on the curved Pixel 6 Pro and 7 Pro), with equal right margins, and the scale is unchanged | Tested automatically in Chromium, WebKit and Firefox (simulated screens) |
 | A drawing taller than the screen can be scrolled past (vertical swipes on it scroll the page) | Tested automatically (the CSS setting and the cancelled-touch handling); a phone user reported the page stuck before this fix, 15 December 2026 |
 | Fastener data is self-consistent (nut wider than thread, washer hole larger than thread, and so on) and matches the tables above | Tested automatically; values copied from published tables, not from the standards' own text |
 | The ruler matches a real ruler on a real device | **Not yet checked by hand.** Expected from the data; please report results |

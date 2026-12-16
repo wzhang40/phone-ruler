@@ -144,14 +144,22 @@ for (const engine of engines) {
     const problems = [];
     const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
     const k = (await info(page)).k;
-    // A tap about 50 mm from the left edge. WebKit rounds pointer positions to whole CSS pixels,
-    // so tap on a whole pixel (302 px = 50.03 mm) and read 50.0 mm, 5.00 cm and 1.970 in.
-    await page.mouse.click(Math.round(50 * k), 10);
-    assert.equal(await page.textContent('#reading'), 'Mark at 50.0 mm');
+    // A tap about 50 mm from the 0 line, which is 5 mm in from the side of the display. WebKit rounds
+    // pointer positions to whole CSS pixels, so tap on a whole pixel and work out the reading from it.
+    const x0 = await page.evaluate(() => frame(pxPerMm()).x);
+    assert.ok(Math.abs(x0 - 5 * k) < 1e-9, 'the 0 line is 5 mm in');
+    const cx = Math.round(x0 + 50 * k), mm = (cx - x0) / k;
+    assert.ok(Math.abs(mm - 50) < 0.1);
+    await page.mouse.click(cx, 10);
+    assert.equal(await page.textContent('#reading'), 'Mark at ' + mm.toFixed(1) + ' mm');
     await page.check('input[value=cm]');
-    assert.equal(await page.textContent('#reading'), 'Mark at 5.00 cm');
+    assert.equal(await page.textContent('#reading'), 'Mark at ' + (mm / 10).toFixed(2) + ' cm');
     await page.check('input[value=in]');
-    assert.equal(await page.textContent('#reading'), 'Mark at 1.970 in');
+    assert.equal(await page.textContent('#reading'), 'Mark at ' + (mm / 25.4).toFixed(3) + ' in');
+    // Nothing is drawn in the margins: the pixel 1 mm in from the side is margin grey.
+    const px = await page.evaluate(() => { const c = document.getElementById('ruler'), r = devicePixelRatio, k = pxPerMm();
+      return Array.from(c.getContext('2d').getImageData(Math.round(1 * k * r), Math.round(2 * k * r), 1, 1).data); });
+    assert.deepEqual(px, [238, 238, 238, 255]);
     // The canvas is 20 mm tall, drawn at full device resolution.
     const c = await page.evaluate(() => { const c = document.getElementById('ruler'); return [c.getBoundingClientRect().height, c.width, c.clientWidth]; });
     assert.equal(c[0], Math.round(20 * k) + 2); // 2 px spare below the ticks
@@ -212,7 +220,7 @@ for (const engine of engines) {
             // The page grows to fit the drawing: the size gauge's last circle, or the part's views.
             const fits = await page.evaluate(() => {
               const h = document.getElementById('ruler').getBoundingClientRect().height, k = pxPerMm(), v = state.values.fasteners;
-              if (v.part === 'gauge') return gaugeLayout(k, document.documentElement.clientWidth, v.system === 'inch' ? INCH : METRIC).height <= h;
+              if (v.part === 'gauge') return gaugeLayout(k, frame(k).w, v.system === 'inch' ? INCH : METRIC).height <= h;
               const f = fastener(v);
               return (8 + (f.boltK || f.ck || f.m) + Math.min(3 * f.d, 60)) * k <= h && Math.max(f.s * 1.155, f.d2 || 0, f.dk || 0) * k <= h;
             });
@@ -261,15 +269,17 @@ for (const engine of engines) {
     const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
     await page.selectOption('#tool', 'protractor');
     const box = await page.evaluate(() => { const r = document.getElementById('ruler').getBoundingClientRect(); return [r.width, r.height]; });
-    const cx = box[0] / 2, cy = box[1] - 6;
+    const f = await page.evaluate(() => frame(pxPerMm()));
+    const cx = f.x + f.w / 2, cy = box[1] - 6;
     await page.mouse.click(Math.round(cx + 100), Math.round(cy - 100));   // 45 degrees, up to the right
     assert.match(await page.textContent('#reading'), /^Angle 45\.0° from the right, 135\.0° from the left/);
     await page.mouse.click(Math.round(cx - 100), Math.round(cy - 173));   // about 120 degrees
     const a = Number(/^Angle ([\d.]+)/.exec(await page.textContent('#reading'))[1]);
     assert.ok(Math.abs(a - 120.03) < 0.3, String(a));
     await page.selectOption('#tool', 'compass');
-    await page.mouse.click(50, 60);
-    assert.deepEqual(await page.evaluate(() => state.tap.compass), { x: 50, y: 60 });
+    await page.mouse.click(Math.round(f.x + 20), 60);
+    const tap = await page.evaluate(() => state.tap.compass);
+    assert.ok(Math.abs(tap.x - (Math.round(f.x + 20) - f.x)) < 1e-9 && tap.y === 60, JSON.stringify(tap));
     assert.deepEqual(problems, []);
     await ctx.close();
   });
@@ -382,12 +392,13 @@ for (const engine of engines) {
     // A touch the browser turns into a scroll leaves the compass centre where it was.
     await page.selectOption('#tool', 'compass');
     await page.mouse.click(50, 60);
+    const before = await page.evaluate(() => state.tap.compass);
     await page.evaluate(() => {
       const c = document.getElementById('ruler');
       c.dispatchEvent(new PointerEvent('pointerdown', { clientX: 200, clientY: 200, buttons: 1, bubbles: true }));
       c.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
     });
-    assert.deepEqual(await page.evaluate(() => state.tap.compass), { x: 50, y: 60 });
+    assert.deepEqual(await page.evaluate(() => state.tap.compass), before);
     assert.deepEqual(problems, []);
     await ctx.close();
   });
@@ -405,7 +416,7 @@ for (const engine of engines) {
       for (const g of groups) {
         await page.selectOption('#params select', g);
         const boxes = await page.evaluate(() => {
-          const k = pxPerMm(), w = document.documentElement.clientWidth, v = state.values[state.tool];
+          const k = pxPerMm(), w = frame(k).w, v = state.values[state.tool];
           const L = cardLayout(k, w, cardItems(state.tool, v));
           return { h: document.getElementById('ruler').getBoundingClientRect().height, layout: L.height,
             boxes: L.boxes.map(b => ({ x: b.x + b.w / 2, y: b.y + b.h / 2, note: b.it.note, inside: b.x + b.w / 2 < w })) };
@@ -481,6 +492,20 @@ for (const engine of engines) {
     for (const [pt, em] of rows) assert.ok(Math.abs(em / k - pt / 72 * 25.4) < 1e-9, pt + ' pt');
     assert.deepEqual(problems, []);
     await ctx.close();
+  });
+
+  test(engine + ': the 0 line keeps clear of the side of the display, more on curved screens', { skip: engine !== 'chromium' }, async () => {
+    const problems = [];
+    for (const [name, edge] of [['Pixel 7 Pro', 8], ['Pixel 8 Pro', 5]]) {
+      const d = DEVICES.find(x => x.name === name);
+      const w = Math.round(d.px[0] / 3.5), hh = Math.round(d.px[1] / 3.5);
+      const { ctx, page } = await openPage(browser, { model: d.model, context: { viewport: { width: w, height: hh }, screen: { width: w, height: hh }, deviceScaleFactor: 3.5, isMobile: true, hasTouch: true } }, problems);
+      const f = await page.evaluate(() => { const k = pxPerMm(), f = frame(k); return [f.x / k, f.w / k, f.full / k]; });
+      assert.ok(Math.abs(f[0] - edge) < 1e-9, name + ': 0 line ' + edge + ' mm in');
+      assert.ok(Math.abs(f[1] - (f[2] - 2 * edge)) < 1e-9, name + ': the same margin on the right');
+      await ctx.close();
+    }
+    assert.deepEqual(problems, []);
   });
 
   test(engine + ': the security policy blocks injected code', async () => {

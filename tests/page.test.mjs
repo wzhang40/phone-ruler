@@ -138,11 +138,13 @@ test('reference numbers match published values', () => {
   for (const l of lines) assert.ok(cardsDoc.includes(l), l);
 });
 
-test('nothing asks people to put things on the glass', () => {
-  // The screen is fragile, can't be seen through and should stay clean (DECISIONS.md D10).
-  const banned = /\b(lay|lays|laid|rest|press|put)\b[^.]{0,40}\b(on|onto|against)\b|against the screen|on the screen|on the outline|on them\b/i;
-  for (const [name, textBody] of [['index.html', html], ['README.md', readme], ['TUTORIAL.md', tutorial], ['CARDS.md', cardsDoc]]) {
-    const lines = textBody.split('\n').filter(l => banned.test(l) && !/Keep things off the glass|nothing in this page asks you to put things on it|Please don't put things on the screen|lay the bolt on the circle|Design for the real object|asks you to lay, rest or press anything on the screen|list of words/.test(l));
-    assert.deepEqual(lines, [], name);
+test('instructions measure from the drawn 0 line, and placing things on the glass is always gentle', () => {
+  // The glass reaches past the display and its sides can be hidden or curved, so nothing may be
+  // measured from the edge of the screen; and anything laid on the glass is laid gently (DECISIONS.md D10, D11).
+  for (const [name, body] of [['index.html', html], ['README.md', readme], ['TUTORIAL.md', tutorial], ['CARDS.md', cardsDoc]]) {
+    const fromEdge = body.split('\n').filter(l => /(from|with|along) the left edge of the screen|left edge of the screen \(0\)/i.test(l));
+    assert.deepEqual(fromEdge, [], name + ': measures from the screen edge');
+    const rough = body.split('\n').filter(l => /\b(lay|place|stand|put|rest)\b[^.]{0,30}\b(on|onto)\b/i.test(l) && !/gently|Keep sharp|nothing|never|D10|D11|lesson|Design for/i.test(l));
+    assert.deepEqual(rough, [], name + ': placing without "gently"');
   }
 });

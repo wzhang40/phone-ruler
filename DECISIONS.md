@@ -51,8 +51,14 @@
 - **Decision:** the stadiametric estimate, with step-by-step instructions on the page and the accuracy stated (10 to 20%).
 - **Trade-offs:** it depends on the person holding the phone steady at the typed distance; no permissions, nothing leaves the device.
 
-## D10. Nothing goes on the glass (2026-12-16)
+## D10. Nothing goes on the glass (2026-12-16, revised by D11)
 - **Context:** Z pointed out that a phone screen is fragile glass, opaque, and should stay clean, so tools that ask people to lay bolts, drills or cards on it are wrong.
 - **Options:** keep contact-based instructions with a warning; redesign every use around holding things just above the screen or along its left edge.
 - **Decision:** the second. Every instruction says to hold things just above the screen and look straight down, or to line them up with the left edge where scales start at 0. The thread pitch comb moved to the left edge so a bolt can be held beside the phone. The range finder compares the object seen just past the phone's edge with a scale along that edge. A test rejects wording that asks for contact.
 - **Trade-offs:** holding a part above the glass adds a small size error (about 1% per 3 mm of height at 30 cm), which the page states.
+
+## D11. Scales start at a drawn 0 line, and gentle placing is allowed (2026-12-16)
+- **Context:** Z added that the same glass covers more than the display, its edges can be curved, and gently placing things on it is fine, as long as what is drawn is accurate in size. D10 used the left edge of the screen as the 0 mark, but that edge can sit under a rounded corner, a cut-out or a curve, and nothing physical marks it.
+- **Options:** keep 0 at the screen edge and warn; inset every drawing by a fixed margin; read per-model bezel and curve sizes (no reliable published data).
+- **Decision:** every tool draws inside a frame that starts 5 mm inside the display's safe area (CSS `env(safe-area-inset-*)`), or 8 mm on models marked `curved` (Pixel 6 Pro, 7 Pro; an estimate of the curved strip). A 0 line is drawn there and the margins are grey. The scale is unchanged. Instructions say to gently place clean objects or hold them just above, lined up with the 0 line. A test rejects "left edge of the screen" and placing wording without "gently".
+- **Trade-offs:** 10 to 16 mm less drawing width. The 8 mm curved margin is an estimate, stated in the README.

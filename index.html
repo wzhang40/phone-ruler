@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1NCmz3CJ//xY6gRplSRuDKWLHVGr0NVczkexQsWJuTI='; style-src 'sha256-tdQG/ImdSK7FZg0zzn7tQ03YdcbpBl1EyzCSJGcr8wc='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-z24v54HAbAbT+oDrFhUgYG+iscvXTrum8aW9TcWuLiM='; style-src 'sha256-D/GhmyoQKoP0QuhGNBp0iWVz1p0+x9QKGDfxv6WLurU='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Phone Ruler</title>
@@ -25,6 +25,8 @@ input[type=range] { width: 100%; }
 #warn:empty, #reading:empty { display: none; }
 .small { font-size: 14px; color: #444; }
 summary { cursor: pointer; }
+/* Reads the iPhone's safe area (clear of the Dynamic Island and rounded corners in landscape) for the script. */
+#safe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 @media (prefers-color-scheme: dark) {
   body { background: #000; color: #eee; }
   .small { color: #bbb; }
@@ -33,6 +35,7 @@ summary { cursor: pointer; }
 </style>
 </head>
 <body>
+<div id="safe"></div>
 <canvas id="ruler" aria-label="Drawing at true size"></canvas>
 <main>
 <p id="reading"></p>
@@ -57,14 +60,15 @@ summary { cursor: pointer; }
     <button id="reset" type="button">Reset</button><br>
     <input id="adjust" type="range" min="90" max="110" step="0.1" value="100">
   </p>
-  <p><label><input id="card" type="checkbox"> Show a bank card outline (85.60 x 53.98 mm) to check the scale: hold a card flat just above it, lined up with the left edge of the screen</label></p>
+  <p><label><input id="card" type="checkbox"> Show a bank card outline (85.60 x 53.98 mm) to check the scale: lay a card gently on it, or hold it just above, with its corner on the outline's corner</label></p>
   <p id="details" class="small"></p>
 </details>
 <p class="small">
-  Please don't put things on the screen: glass scratches and cracks, and greasy or metal parts leave marks.
-  Hold them just above it and look straight down, or line them up with the left edge of the screen, where every scale starts at 0.
-  Height makes things look bigger: 3 mm above the glass with your eye 30 cm away adds about 1%.
-  Everything is drawn at true size from the left edge of the screen. Accuracy depends on the device data and on the
+  Every scale starts at its drawn 0 line, a few millimetres in from the side of the display (the grey margin), never at the
+  edge of the glass: the glass reaches past the display, and corners, camera cut-outs and curved sides are not true size.
+  You can gently place clean things on the screen, or hold them just above it; look straight down. Held 3 mm above the
+  glass with your eye 30 cm away, things look about 1% bigger. Keep sharp, gritty or greasy parts off the glass.
+  Accuracy depends on the device data and on the
   browser zoom being 100%. Check the scale against a real ruler or a bank card before relying on it.
   Fastener sizes are nominal values from the standards; real parts vary within tolerances.
   This page stores nothing and sends nothing.
@@ -104,10 +108,10 @@ const DEVICES = [
   { os: 'ipad', name: 'iPad Pro 13-inch (M4, M5)', px: [2064, 2752], ppi: 264, diag: 13, pt: [1032, 1376], dpr: 2 },
   // Google Pixel devices that run Android 17
   { os: 'pixel', name: 'Pixel 6', model: 'Pixel 6', px: [1080, 2400], ppi: 411, diag: 6.4 },
-  { os: 'pixel', name: 'Pixel 6 Pro', model: 'Pixel 6 Pro', px: [1440, 3120], ppi: 512, diag: 6.7 },
+  { os: 'pixel', name: 'Pixel 6 Pro', model: 'Pixel 6 Pro', px: [1440, 3120], ppi: 512, diag: 6.7, curved: true },
   { os: 'pixel', name: 'Pixel 6a', model: 'Pixel 6a', px: [1080, 2400], ppi: 429, diag: 6.1 },
   { os: 'pixel', name: 'Pixel 7', model: 'Pixel 7', px: [1080, 2400], ppi: 416, diag: 6.3 },
-  { os: 'pixel', name: 'Pixel 7 Pro', model: 'Pixel 7 Pro', px: [1440, 3120], ppi: 512, diag: 6.7 },
+  { os: 'pixel', name: 'Pixel 7 Pro', model: 'Pixel 7 Pro', px: [1440, 3120], ppi: 512, diag: 6.7, curved: true },
   { os: 'pixel', name: 'Pixel 7a', model: 'Pixel 7a', px: [1080, 2400], ppi: 429, diag: 6.1 },
   { os: 'pixel', name: 'Pixel Fold (outer screen)', model: 'Pixel Fold', px: [1080, 2092], ppi: 408, diag: 5.8 },
   { os: 'pixel', name: 'Pixel Fold (inner screen)', model: 'Pixel Fold', px: [1840, 2208], ppi: 380, diag: 7.6 },
@@ -550,8 +554,8 @@ function drawFonts(k, w) {
 const OBJECTS = [['person', 'Adult person, height', 1700], ['door', 'Door, height (US 80 in)', 2032], ['car', 'Car, length', 4500], ['stop', 'US stop sign, width', 762],
   ['goalh', 'Soccer goal, height', 2440], ['goalw', 'Soccer goal, width', 7320], ['custom', 'Something else (type its size)', 1000]];
 function drawRange(k, w, h, v) {
-  // Scales along the top of the drawing and down the left edge of the screen: the screen can't be
-  // seen through, so the object is lined up with a scale as seen just past the phone's edge.
+  // Scales along the top and down the left side of the drawing: the screen can't be seen through, so the
+  // distant object is compared by eye with a scale near the phone's edge.
   ticks(k, 0, 0, 1, 0, 0, 1, w / k, true);
   ticks(k, 0, 0, 0, 1, 1, 0, h / k, true);
   const t = state.tap.range;
@@ -569,21 +573,21 @@ function drawRange(k, w, h, v) {
 
 for (const id of Object.keys(CARDS)) {
   TOOLS[id] = { label: CARDS[id].label, params: () => [['group', 'Show', 'choice', CARDS[id].groups.map(g => [g[0], g[1]]), CARDS[id].groups[0][0]]],
-    help: 'How to use: hold the item just above the screen, without touching the glass, and look straight down to find the outline it matches. Tap an outline to read its size.' };
+    help: 'How to use: gently place the item on an outline, or hold it just above and look straight down, to find the one it matches. Tap an outline to read its size.' };
 }
 // How each drawing tool is used without putting anything on the glass.
-TOOLS.ruler.help = 'How to use: hold the object just above the screen, parallel to it, with one end lined up with the left edge of the screen (0). Look straight down at the other end and read the scale, or tap there for an exact reading.';
-TOOLS.square.help = 'How to use: the vertical leg runs along the left edge of the screen, so the phone\'s own edge is a straight edge at 90 degrees to the top leg. Hold a part just above the drawing to compare its corner with 90, 45, 30 or 60 degrees.';
-TOOLS.protractor.help = 'How to use: hold the part just above the screen with its corner over the centre mark and one side along the 0 line, look straight down, and tap where the other side points.';
-TOOLS.compass.help = 'How to use: type a radius to see a circle that size, or hold a round thing (a lid, a washer) just above the circle and look straight down to compare.';
-TOOLS.shapes.help = 'How to use: a template to see a shape at its real size, or to compare a part held just above the screen by eye.';
-TOOLS.fasteners.help = 'How to use: hold parts just above the screen, never on it, and look straight down. The thread pitch comb runs down the left edge, so the bolt can be held beside the phone.';
+TOOLS.ruler.help = 'How to use: gently lay the object on the ruler, or hold it just above, with one end on the 0 line (not the edge of the glass). Look straight down at the other end and read the scale, or tap there for an exact reading.';
+TOOLS.square.help = 'How to use: gently place a part on the triangle, or hold it just above, with its corner in the right angle, to compare it with 90, 45, 30 or 60 degrees and read its sides on the scales.';
+TOOLS.protractor.help = 'How to use: gently place the part, or hold it just above, with its corner over the centre mark and one side along the 0 line, look straight down, and tap where the other side points.';
+TOOLS.compass.help = 'How to use: type a radius to see a circle that size, or gently place a round thing (a lid, a washer) on the circle, or hold it just above, to compare.';
+TOOLS.shapes.help = 'How to use: a template to see a shape at its real size, or to compare a part placed gently on it or held just above.';
+TOOLS.fasteners.help = 'How to use: gently place a clean part on the drawing, or hold it just above, and look straight down. Keep threads and sharp edges from scraping the glass.';
 TOOLS.fonts = { label: 'Font sizes', params: () => [] };
 TOOLS.range = { label: 'Range finder',
   params: v => [['L', 'Eye to screen', 'len', 100, 1500, 500], ['object', 'Object', 'choice', OBJECTS.map(o => [o[0], o[1]]), 'person']]
     .concat(v.object === 'custom' ? [['size', 'Its size', 'len', 1, 1000000, 1000]] : []),
   help: 'How to use: (1) Hold the phone where you will hold it while measuring, for example with your arm straight, and have someone measure from your eye to the screen (or use a string, then measure the string with the ruler). Type that distance. ' +
-    '(2) Choose an object whose size you know. (3) Close one eye and keep the phone at that distance, low enough that you see the object just past the phone\'s edge: past the top edge for a width, past the left edge for a height. ' +
+    '(2) Choose an object whose size you know. (3) Close one eye and keep the phone at that distance, low enough that you see the object just past the phone\'s edge: past the top edge for a width (use the scale along the top), past the left edge for a height (use the scale down the left side). ' +
     '(4) Note where the object\'s two ends line up with the scale along that edge, then drag along the scale from one to the other (the screen can\'t be seen through, so you compare by eye). ' +
     '(5) Read the distance. It is a similar-triangles estimate: 10% error in the eye distance or the object size gives 10% error in the result, so expect about 10 to 20% overall.' };
 
@@ -727,6 +731,7 @@ const DRAW = {
       }
     }
     ctx.stroke();
+    text('0', 2, 0.5 * rulerH + 0.5 * k, k);
     text(state.unit === 'in' ? 'inch' : state.unit, 2, 0.85 * rulerH, k);
     const t = state.tap.ruler;
     if (t) { ctx.fillStyle = colors.mark; ctx.fillRect(t.x - 1, 0, 2, rulerH); ctx.fillStyle = colors.fg; }
@@ -735,7 +740,7 @@ const DRAW = {
   },
 
   square(k, w, h, v) {
-    // Right angle at the top-left corner of the page, so both legs lie along real screen edges.
+    // Right angle at the top-left corner of the drawing area (the 0 point), with scales on both legs.
     const L = v.L, S = v.type === '45' ? L : L * Math.tan(Math.PI / 6);
     ctx.fillStyle = colors.band;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L * k, 0); ctx.lineTo(0, S * k); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -804,22 +809,21 @@ const DRAW = {
     const pitchText = inch ? f.tpi + ' threads per inch (pitch ' + format(f.p, 1) + ')' : 'pitch ' + format(f.p, 1);
     const gap = 6 * k;
     if (v.part === 'gauge') {
-      // A circle of each thread's outside diameter, to compare a bolt end held just above it.
+      // A circle of each thread's outside diameter, to compare a bolt end with.
       for (const c of gaugeLayout(k, w, list).circles) {
         ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 2 * Math.PI); ctx.stroke();
         text(c.name, c.x, c.y + c.r + 4 * k, k, 'center');
       }
-      return 'Circles at each thread\'s outside diameter. Hold a bolt upright with its end just above a circle, not touching the glass, and look straight down: the circle its thread just covers is its size.';
+      return 'Circles at each thread\'s outside diameter. Stand a clean bolt gently on its end on a circle, or hold it just above, and look straight down: the circle its thread just covers is its size.';
     }
     if (v.part === 'pitch') {
-      // A comb of 60-degree thread teeth down the left edge of the screen, as on a thread pitch gauge.
-      // The tips touch the screen's edge, so a bolt held beside the phone lines up with them.
+      // A comb of 60-degree thread teeth down the 0 line, as on a thread pitch gauge.
       const p = f.p * k, depth = f.p * Math.sqrt(3) / 2 * k;
       ctx.fillStyle = colors.band; ctx.beginPath(); ctx.moveTo(depth, 0);
       for (let y = 0; y <= h + p; y += p) { ctx.lineTo(depth, y); ctx.lineTo(0, y + p / 2); }
       ctx.lineTo(depth + 10 * k, h); ctx.lineTo(depth + 10 * k, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = colors.fg;
       text(f.name + ': ' + pitchText, depth + 13 * k, 6 * k, k);
-      return f.name + ': ' + pitchText + '. Hold the bolt beside the phone along its left edge, just above the glass, and look straight down: if its threads line up with the teeth along the whole length, the pitch matches.';
+      return f.name + ': ' + pitchText + '. Lay the bolt gently along the teeth, or hold it just above, and look straight down: if its threads line up with the teeth along the whole length, the pitch matches.';
     }
     // Top view on the left, side view on the right.
     const top = { x: gap + Math.max(f.s / Math.sqrt(3) * 2, f.d2 || 0, f.dk || 0) * k / 2, y: gap + Math.max(f.s, f.d2 || 0, f.dk || 0) * k / 2 + 2 * k };
@@ -858,20 +862,36 @@ for (const id of Object.keys(CARDS)) DRAW[id] = (k, w, h, v) => drawCard(id, k, 
 DRAW.fonts = drawFonts;
 DRAW.range = drawRange;
 
+// Where drawings may go. The glass reaches past the display, and the display's own edge can be hidden by
+// rounded corners or a camera cut-out, or bent on a curved screen, so nothing is measured from it.
+// Every tool's 0 is EDGE_MM inside the safe area (8 mm on screens that curve at the sides, an estimate),
+// marked by a line, and drawings keep the same margin on the right.
+const EDGE_MM = 5, CURVED_EDGE_MM = 8;
+function frame(k) {
+  const full = document.documentElement.clientWidth, cs = getComputedStyle(document.getElementById('safe'));
+  const left = parseFloat(cs.paddingLeft) || 0, right = parseFloat(cs.paddingRight) || 0;
+  const inset = (state.device >= 0 && DEVICES[state.device].curved ? CURVED_EDGE_MM : EDGE_MM) * k;
+  return { x: left + inset, w: Math.max(10 * k, full - left - right - 2 * inset), full };
+}
+
 function draw() {
   const k = pxPerMm();
-  const w = document.documentElement.clientWidth;
+  const f = frame(k), w = f.w;
   const h = canvasHeight(k, w);
   const r = window.devicePixelRatio || 1;
   canvas.style.height = h + 'px';
   // The range finder needs drags in every direction; its drawing is never taller than about half the
   // screen, so the page can still be scrolled below it.
   canvas.style.touchAction = state.tool === 'range' ? 'none' : '';
-  canvas.width = Math.round(w * r);
+  canvas.width = Math.round(f.full * r);
   canvas.height = Math.round(h * r);
-  ctx.setTransform(r, 0, 0, r, 0, 0);
   const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  colors = dark ? { fg: '#eee', band: '#222', grid: '#333', mark: '#ff5050', dim: '#6ab0ff' } : { fg: '#111', band: '#f6e7a8', grid: '#ddd', mark: '#d00000', dim: '#0050b0' };
+  colors = dark ? { fg: '#eee', band: '#222', grid: '#333', mark: '#ff5050', dim: '#6ab0ff', margin: '#1a1a1a' } : { fg: '#111', band: '#f6e7a8', grid: '#ddd', mark: '#d00000', dim: '#0050b0', margin: '#eeeeee' };
+  // Grey margins: keep clear. Then draw with 0 at the margin, clipped to the drawing area.
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  ctx.fillStyle = colors.margin; ctx.fillRect(0, 0, f.x, h); ctx.fillRect(f.x + w, 0, f.full - f.x - w, h);
+  ctx.setTransform(r, 0, 0, r, r * f.x, 0);
+  ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
   ctx.strokeStyle = colors.fg; ctx.fillStyle = colors.fg; ctx.lineWidth = 1; ctx.textBaseline = 'alphabetic';
   return DRAW[state.tool](k, w, h, values(state.tool));
 }
@@ -883,7 +903,7 @@ function updateText(reading) {
   const d = state.device >= 0 ? DEVICES[state.device] : null;
   document.getElementById('scaleSummary').textContent = (d ? d.name : 'not calibrated') + (state.adjust !== 1 ? ', ' + (state.adjust * 100).toFixed(1) + '%' : '');
   document.getElementById('details').textContent =
-    'Scale: ' + pxPerMm().toFixed(3) + ' CSS pixels per mm. Visible width: ' + format(w / pxPerMm()) + '.' +
+    'Scale: ' + pxPerMm().toFixed(3) + ' CSS pixels per mm. Drawing width from the 0 line: ' + format(frame(pxPerMm()).w / pxPerMm()) + '.' +
     (d ? ' Screen data: ' + d.px[0] + ' x ' + d.px[1] + ' pixels at ' + d.ppi + ' ppi, short side ' + shortSideMm(d).toFixed(2) + ' mm.'
        : ' No device chosen: using the nominal CSS size (96 pixels per inch), which is not true size on most screens.');
   // Warnings: things that make the scale wrong.
@@ -999,8 +1019,8 @@ document.getElementById('card').addEventListener('change', e => {
 
 // start: this is where a touch begins (the range finder keeps it as the start of its span).
 function tapAt(ev, start) {
-  const rect = canvas.getBoundingClientRect();
-  const p = { x: Math.max(0, Math.min(rect.width, ev.clientX - rect.left)), y: Math.max(0, Math.min(rect.height, ev.clientY - rect.top)) };
+  const rect = canvas.getBoundingClientRect(), f = frame(pxPerMm());
+  const p = { x: Math.max(0, Math.min(f.w, ev.clientX - rect.left - f.x)), y: Math.max(0, Math.min(rect.height, ev.clientY - rect.top)) };
   const prev = state.tap[state.tool];
   if (state.tool === 'range') { p.x0 = start || !prev ? p.x : prev.x0; p.y0 = start || !prev ? p.y : prev.y0; }
   state.tap[state.tool] = p;
