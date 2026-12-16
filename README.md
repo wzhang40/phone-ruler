@@ -12,6 +12,17 @@ All tools share the screen scale (below) and the unit (mm, cm or inch).
 - **Compass:** a circle of a typed radius (0.5 to 400 mm) with its diameter, circumference and area. Tap to move the centre. Optional 10 mm grid.
 - **Shapes and curves:** regular polygon, rectangle with rounded corners, ellipse, parabola (with its focus), hyperbola (both branches and asymptotes), star, Archimedean spiral, involute of a circle, evolute of an ellipse, cycloid, catenary, sine wave, Lissajous curve, rose curve and superellipse, with typed sizes. Each shows its sizes on the drawing as labelled dimension lines (R, a, b, f and so on; a switch hides them) and its length (or perimeter and area, for shapes that don't cross themselves). Tap to move it. Optional 10 mm grid.
 - **Nuts, bolts and washers:** metric sizes M1.6 to M36 (hex nuts, hex bolt heads, washers, socket head cap screws, top and side views) and inch UNC sizes 1/4" to 1" (hex nuts), plus a size gauge (a circle per thread diameter, to identify a bolt by its end) and a thread pitch comb.
+- **Reference cards**, each item drawn at true size in rows; tap an item to read its size (all items and sources are in [CARDS.md](CARDS.md)):
+  - **Drills and taps:** metric drills 1 to 13 mm, inch drills 1/16" to 1/2", tap drills for metric coarse and UNC threads.
+  - **Wire gauges:** AWG 0 to 30, metric cross-sections 0.5 to 25 sq mm.
+  - **Coins:** US and euro.
+  - **Paper, cards and photos:** bank and business cards, passport photos, photo prints, sticky notes, A3 to A7, Letter, Legal, index cards.
+  - **Batteries:** AAAA, AAA, AA, N, C, D, CR2, CR123A; lithium-ion 14500, 16340, 18650, 21700, 26650; 13 coin and button cells; 9 V.
+  - **Rings and beads:** US ring sizes 3 to 13 (with ISO sizes), beads 2 to 14 mm.
+  - **Electronics:** SMD chip sizes 0201 to 2512, pin pitches 0.5 to 2.54 mm, the resistor colour code (colours only, not to scale).
+  - **Pipes and tubes:** steel pipe NPS 1/8 to 2, US and metric copper tube.
+- **Font sizes:** sample text from 6 to 72 pt at true size, with a bar showing each point size.
+- **Range finder:** estimates how far away something of known size is. Hold the phone a measured distance from your eye, close one eye, and drag across the object as you see it; distance = object size x eye distance / span on screen. Instructions are on the page.
 
 **Live page:** https://wzhang40.github.io/phone-ruler/
 
@@ -40,6 +51,8 @@ Browsers don't say how big a pixel is. But each device's spec sheet gives its pa
 - **Fine adjustment:** 90% to 110%. It is not saved; it resets when the page is reloaded. Tool settings are not saved either.
 - **Touching the drawing:** a tap or a sideways drag moves the mark, centre or arm; an up-and-down swipe scrolls the page instead.
 - **Catenary half span is limited to 20 times a** (beyond that the curve is millions of times taller than the screen).
+- **Range finder accuracy:** about 10 to 20%. It depends on holding the phone at the typed distance, on the object's real size, and on dragging exactly across it; 10% error in any of these gives about 10% error in the distance.
+- **Reference card sizes are nominal** (see [CARDS.md](CARDS.md)); real coins, batteries and wires vary slightly, and stranded wire is wider than the solid conductor shown.
 - **Drawings are limited by the screen.** A shape larger than the page is cut off; a set square longer than the screen is wider than the page (the page says so).
 - **Fastener sizes are nominal** (the basic or maximum size in the standard), not measured parts. Real parts vary within the standard's tolerances, usually by less than 0.5 mm, and other standards (such as DIN 934 nuts, with 17 mm across flats for M10 where ISO 4032 has 16 mm) differ.
 - **Curve lengths and areas are computed from 2,000 or more points along the curve,** and checked against exact formulas in the tests (to 0.01% or better).
@@ -153,6 +166,9 @@ Inch, UNC threads per inch (ASME B1.1) and finished hex nuts (ASME B18.2.2), bas
 | Protractor angles and compass centre follow taps | Tested automatically |
 | Shape perimeters and areas match exact formulas (polygon, rounded rectangle, ellipse, star, superellipse, rose, spiral, parabola, hyperbola, involute, evolute, cycloid, catenary) | Tested automatically |
 | Every dimension line on a shape is exactly as long as the value it shows, at default, smallest and largest settings | Tested automatically |
+| Every reference card item is listed in CARDS.md exactly as the page describes it, is drawn at the size its description gives, fits in the drawing, and shows its size when tapped | Tested automatically |
+| Published values (AWG 0, 10, 24; ring size 7; M6 and 1/4-20 tap drills; quarter, 2 euro, AA, CR2032, 18650, A4, 0805, NPS 1/2) appear in CARDS.md as printed in the sources | Tested automatically |
+| Range finder distance = size x eye distance / span; font sizes are pt / 72 inch | Tested automatically; the range finder's real-world accuracy has not been measured |
 | A drawing taller than the screen can be scrolled past (vertical swipes on it scroll the page) | Tested automatically (the CSS setting and the cancelled-touch handling); a phone user reported the page stuck before this fix, 15 December 2026 |
 | Fastener data is self-consistent (nut wider than thread, washer hole larger than thread, and so on) and matches the tables above | Tested automatically; values copied from published tables, not from the standards' own text |
 | The ruler matches a real ruler on a real device | **Not yet checked by hand.** Expected from the data; please report results |
@@ -168,7 +184,7 @@ npm ci && npx playwright install chromium webkit firefox  # once, for the browse
 npm run test:browser
 ```
 
-If you add a device, add its row to the table above too (the tests check that they match).
+If you add a device, add its row to the table above too (the tests check that they match). If you add or change a reference card item, change its line in CARDS.md to match the page's description; the browser test names any line that differs.
 
 ## Licence
 

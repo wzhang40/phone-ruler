@@ -57,6 +57,10 @@ Every tool draws in millimetres and multiplies by the same scale `k` (CSS pixels
 - **Touch:** the drawing has `touch-action: pan-y`, so the browser scrolls on an up-and-down swipe and sends `pointercancel`; the page then puts the mark back where it was. With `none`, a drawing taller than the screen left no place to swipe, and the page looked frozen.
 - **Fasteners** (`METRIC`, `INCH`): sizes from the standards listed in the README. A nut's corners are `s x 2 / sqrt 3` across. The dashed circle in the nut is the thread's minor diameter, `d - 1.0825 p` (ISO 724). The pitch comb draws 60-degree teeth `p` apart, `p x sqrt 3 / 2` deep.
 
+- **Reference cards** (`CARDS`): each card is a list of groups, and each group a list of items such as `circle('AA', 14.5, ...)`. `cardLayout` places them left to right, wrapping at the page width; a tap finds the item under the finger and shows its description. Some sizes are worked out from definitions rather than typed in: AWG wire `0.127 x 92^((36 - n) / 39)` mm, US ring sizes `(0.458 + 0.032 n)` inches, metric tap drills `d - p`.
+- **Font sizes:** a point is 1/72 inch, so a font size of `pt` is drawn `pt / 72 x 25.4 x k` CSS pixels tall (the font's em box).
+- **Range finder:** the eye, the screen and the object form two similar triangles. An object of size H at distance D appears as a span s on a screen at distance L from the eye, with `s / L = H / D`, so `D = H x L / s`. On this tool the drawing takes every touch direction (`touch-action: none`), so a vertical drag measures a height; the drawing is only about half the screen tall, so the page can still be scrolled below it.
+
 ## 6. How to verify it yourself
 
 1. Lay a real ruler or a bank card on the screen. The marks should line up to within about 0.3 mm over the width of a phone.

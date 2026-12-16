@@ -38,3 +38,15 @@
 - **Context:** Most curves have no simple exact perimeter (ellipse, superellipse, Lissajous).
 - **Decision:** sample 2,000 or more points, sum the straight pieces and use the shoelace area; show only length for curves that cross themselves. Tests compare with exact formulas where they exist.
 - **Trade-offs:** an error under 0.01%, far below the screen's own accuracy, for code a reader can follow.
+
+## D8. Reference cards and a range finder in the same page (2026-12-16)
+- **Context:** Z asked for more reference cards (drills, wire, coins, paper, batteries, rings, electronics, pipes, fonts) and a range finder.
+- **Options:** a page per card; one generic card layout in this page.
+- **Decision:** one generic layout (`CARDS`, `cardLayout`, `drawCard`) with a few item kinds, plus small special tools for fonts and the range finder. Item lists and sources live in CARDS.md, which the tests compare with the page.
+- **Trade-offs:** the page grows to about 1,100 lines, but each card is only data. Items larger than a phone screen (A4, Letter) are cut off; they are still useful on a tablet.
+
+## D9. Range finder by similar triangles (2026-12-16)
+- **Context:** A phone can't measure distance directly without the camera, which this page does not use.
+- **Options:** camera and AR (needs permissions and is not in Lockdown Mode's reach); stadiametric estimate with a known object size and a measured eye-to-screen distance.
+- **Decision:** the stadiametric estimate, with step-by-step instructions on the page and the accuracy stated (10 to 20%).
+- **Trade-offs:** it depends on the person holding the phone steady at the typed distance; no permissions, nothing leaves the device.

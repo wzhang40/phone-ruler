@@ -4,9 +4,10 @@ This project follows https://github.com/wzhang40/workbench/blob/main/PRINCIPLES.
 
 ## This project
 
-- **What it is:** a one-file web page that draws a ruler and drawing tools (set square, protractor, compass, shapes and curves, fasteners) at true physical size on iPhone, iPad and Google Pixel screens, from a table of panel sizes.
+- **What it is:** a one-file web page that draws a ruler and drawing tools (set square, protractor, compass, shapes and curves, fasteners), reference cards, font sizes and a range finder at true physical size on iPhone, iPad and Google Pixel screens, from a table of panel sizes.
 - **Files:**
-  - `index.html`: the whole tool; `DEVICES` (screens), `METRIC` and `INCH` (fasteners), `SHAPES`, `TOOLS` and `DRAW` (one entry per tool)
+  - `index.html`: the whole tool; `DEVICES` (screens), `METRIC` and `INCH` (fasteners), `SHAPES` and `DIMS`, `CARDS`, `TOOLS` and `DRAW` (one entry per tool)
+  - `CARDS.md`: every reference card item and the sources (the browser test compares it with the page)
   - `TUTORIAL.md`: how it works, with the scale formula quoted (tests check the quote)
   - `tests/page.test.mjs`: safety rules, device and fastener data consistency, README tables and limits (Node only)
   - `tests/browser.test.mjs`: detection, scale, every tool, input checks and shape formulas in simulated screens (Playwright)

@@ -115,3 +115,25 @@ test('the README fastener tables match the page', () => {
     assert.ok(readme.includes(row), 'README is missing: ' + row);
   }
 });
+
+// ---- Reference cards (data is checked in the browser test; here: the document and fixed points) ----
+const cardsDoc = read('CARDS.md');
+test('CARDS.md lists every reference card item exactly as the page describes it', () => {
+  // Notes are built in the page from its data; the browser test checks they match CARDS.md line by line.
+  assert.match(cardsDoc, /## Sources/);
+  for (const heading of ['Drills and taps', 'Wire gauges', 'Coins', 'Paper, cards and photos', 'Batteries', 'Rings and beads', 'Electronics', 'Pipes and tubes']) {
+    assert.ok(cardsDoc.includes('### ' + heading), heading);
+  }
+});
+
+test('reference numbers match published values', () => {
+  // Spot checks against values printed in the sources, typed here independently of the page.
+  const lines = [
+    'AWG 10: 2.588 mm across', 'AWG 0: 8.251 mm across', 'AWG 24: 0.511 mm across',
+    'US size 7: inside 17.3 mm across', 'Tap drill for M6 x 1: 5 mm', 'Tap drill for 1/4-20 UNC: #7 (0.2010")',
+    'Quarter: 24.26 mm across, 1.75 mm thick', '2 euro: 25.75 mm across, 2.2 mm thick',
+    'AA (IEC LR6): 14.5 mm across, 50.5 mm long', 'CR2032: 20 mm across, 3.2 mm thick', '18650: 18 mm across, 65 mm long',
+    'A4 (ISO 216): 210 x 297 mm', '0805 (metric 2012): 2 x 1.25 mm', 'NPS 1/2 steel pipe (ASME B36.10): 21.3 mm outside'
+  ];
+  for (const l of lines) assert.ok(cardsDoc.includes(l), l);
+});

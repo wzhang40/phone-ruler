@@ -185,7 +185,7 @@ for (const engine of engines) {
     const problems = [];
     const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
     const tools = await page.evaluate(() => Object.keys(TOOLS));
-    assert.deepEqual(tools, ['ruler', 'square', 'protractor', 'compass', 'shapes', 'fasteners']);
+    assert.deepEqual(tools, ['ruler', 'square', 'protractor', 'compass', 'shapes', 'fasteners', 'drills', 'wire', 'coins', 'paper', 'batteries', 'rings', 'electronics', 'pipes', 'fonts', 'range']);
     for (const unit of ['mm', 'in']) {
       await page.check('input[value=' + unit + ']');
       for (const t of tools) {
@@ -388,6 +388,97 @@ for (const engine of engines) {
       c.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
     });
     assert.deepEqual(await page.evaluate(() => state.tap.compass), { x: 50, y: 60 });
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': reference cards: every item can be tapped to read its size, and CARDS.md matches', { skip: firefox }, async () => {
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    const doc = readFileSync(new URL('../CARDS.md', import.meta.url), 'utf8');
+    const ids = await page.evaluate(() => Object.keys(CARDS));
+    let count = 0;
+    for (const id of ids) {
+      await page.selectOption('#tool', id);
+      const groups = await page.evaluate(id => CARDS[id].groups.map(g => g[0]), id);
+      for (const g of groups) {
+        await page.selectOption('#params select', g);
+        const boxes = await page.evaluate(() => {
+          const k = pxPerMm(), w = document.documentElement.clientWidth, v = state.values[state.tool];
+          const L = cardLayout(k, w, cardItems(state.tool, v));
+          return { h: document.getElementById('ruler').getBoundingClientRect().height, layout: L.height,
+            boxes: L.boxes.map(b => ({ x: b.x + b.w / 2, y: b.y + b.h / 2, note: b.it.note, inside: b.x + b.w / 2 < w })) };
+        });
+        assert.ok(boxes.layout <= boxes.h, id + ' ' + g + ' fits in the drawing');
+        for (const b of boxes.boxes) {
+          assert.ok(doc.includes('- ' + b.note + '\n'), 'CARDS.md is missing: ' + b.note);
+          if (!b.inside) continue;   // centre off the page (paper larger than the screen)
+          await page.evaluate(([x, y]) => { state.tap[state.tool] = { x, y }; render(); }, [b.x, b.y]);
+          assert.equal(await page.textContent('#reading'), b.note + '.');
+          count++;
+        }
+      }
+    }
+    assert.ok(count > 150, 'tapped ' + count + ' items');
+    // CARDS.md has no items that the page doesn't have.
+    const notes = await page.evaluate(() => Object.values(CARDS).flatMap(c => c.groups.flatMap(g => g[2].map(it => it.note))));
+    assert.equal(doc.split('## Items')[1].split('\n').filter(l => l.startsWith('- ')).length, notes.length);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': items are drawn at the size their note gives', { skip: firefox }, async () => {
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: {} }, problems);
+    const bad = await page.evaluate(() => {
+      const out = [], k = pxPerMm();
+      for (const c of Object.values(CARDS)) for (const g of c.groups) for (const it of g[2]) {
+        const [bw, bh] = itemBox(it, k);
+        // The first number in mm in the note is the drawn width (or diameter), except for colour samples, pins and inch-only notes.
+        if (it.kind === 'swatch' || it.kind === 'pins') continue;
+        const want = it.kind === 'rect' ? it.w : it.d;
+        if (Math.abs(bw / k - want) > 1e-9) out.push(it.note + ': drawn ' + bw / k);
+        if (it.kind === 'cell' && Math.abs(bh / k - it.h) > 1e-9) out.push(it.note + ': height ' + bh / k);
+        // The note's own numbers: "W x H mm" (or "W x T x H mm") for flat items, "D mm across" or "D mm outside" for round ones.
+        const box = /([\d.]+) x ([\d.]+)(?: x ([\d.]+))? mm/.exec(it.note), round = /([\d.]+) mm (across|outside)/.exec(it.note);
+        if (it.kind === 'rect' && box && (Number(box[1]) !== it.w || Number(box[3] || box[2]) !== it.h)) out.push(it.note + ': note says ' + box[0]);
+        if (it.kind !== 'rect' && round && Math.abs(Number(round[1]) - it.d) > 0.05) out.push(it.note + ': note says ' + round[0]);
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test(engine + ': range finder: distance = object size x eye distance / span; fonts at true point size', { skip: firefox }, async () => {
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    const k = (await info(page)).k;
+    await page.selectOption('#tool', 'range');
+    assert.match(await page.textContent('#info'), /^How to use: \(1\)/);
+    assert.equal(await page.evaluate(() => document.getElementById('ruler').style.touchAction), 'none');
+    // A vertical drag of 17 mm at 500 mm for a 1.7 m person: 1700 x 500 / 17 = 50 m.
+    const x = 100, y0 = 60, y1 = 60 + 17 * k;
+    await page.mouse.move(x, y0); await page.mouse.down(); await page.mouse.move(x, y1, { steps: 5 }); await page.mouse.up();
+    const span = await page.evaluate(() => { const t = state.tap.range; return Math.hypot(t.x - t.x0, t.y - t.y0) / pxPerMm(); });
+    const r = await page.textContent('#reading');
+    const D = 1700 * 500 / span / 1000;
+    assert.ok(r.includes('Distance about ' + D.toFixed(D < 10 ? 2 : 1) + ' m'), r + ' (span ' + span + ')');
+    assert.ok(Math.abs(D - 50) < 0.5, String(D));
+    // A custom object: 10 m at 600 mm.
+    await page.selectOption('#params label:nth-of-type(2) select', 'custom');
+    await page.fill('#params label:nth-of-type(1) input', '600');
+    await page.fill('#params label:nth-of-type(3) input', '10000');
+    assert.ok((await page.textContent('#reading')).includes('Distance about ' + (10000 * 600 / span / 1000).toFixed(1) + ' m'));
+    // Other tools scroll normally again.
+    await page.selectOption('#tool', 'coins');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('ruler')).touchAction), 'pan-y');
+    // Fonts: each row's em is pt / 72 inch.
+    const rows = await page.evaluate(() => fontRows(pxPerMm()).map(r => [r.pt, r.em]));
+    for (const [pt, em] of rows) assert.ok(Math.abs(em / k - pt / 72 * 25.4) < 1e-9, pt + ' pt');
     assert.deepEqual(problems, []);
     await ctx.close();
   });

@@ -1,6 +1,6 @@
 # Security
 
-The page is a ruler and a set of drawing tools. It reads the screen size, the pixel ratio, the user agent and (in Chromium browsers) the device model, all on the device, and draws lines. It keeps nothing and sends nothing.
+The page is a ruler, drawing tools, reference cards and a range finder. It does not use the camera or any sensor. It reads the screen size, the pixel ratio, the user agent and (in Chromium browsers) the device model, all on the device, and draws lines. It keeps nothing and sends nothing.
 
 ## What it protects against
 
