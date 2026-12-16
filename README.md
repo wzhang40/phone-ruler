@@ -22,7 +22,7 @@ All tools share the screen scale (below) and the unit (mm, cm or inch).
   - **Electronics:** SMD chip sizes 0201 to 2512, pin pitches 0.5 to 2.54 mm, the resistor colour code (colours only, not to scale).
   - **Pipes and tubes:** steel pipe NPS 1/8 to 2, US and metric copper tube.
 - **Font sizes:** sample text from 6 to 72 pt at true size, with a bar showing each point size.
-- **Range finder:** estimates how far away something of known size is. Hold the phone a measured distance from your eye, close one eye, and drag across the object as you see it; distance = object size x eye distance / span on screen. Instructions are on the page.
+- **Range finder:** a card like the printed ones, to tell how far away something of known height is without any sums. Choose a common object (adult person, car, SUV or van, door, shipping container, basketball rim, building storey, utility pole) whose height is printed, or type a height. For each of a row of distances (10 bars from 20 to 200 m for a person; the nearest and farthest distance, 1 to 100,000 m, and the number of bars, 2 to 20, can be typed) a bar is drawn as tall as the object looks from there, with a 1/x curve through their tops. Hold the phone with your arm straight, find the bar that matches the object, and read the distance under it; tap between bars for any distance in between. The eye-to-screen distance is typed (100 to 1500 mm) or, if not, taken as 0.36 times your height (1000 to 2300 mm). Instructions are on the page.
 
 **Live page:** https://wzhang40.github.io/phone-ruler/
 
@@ -32,7 +32,7 @@ A phone screen is fragile glass, you can't see through it, and it should stay cl
 
 - **Hold things just above the screen and look straight down.** Looking at an angle shifts them. Height makes them look bigger: with your eye 30 cm away, every 3 mm above the glass adds about 1% (the size grows by eye distance / (eye distance - height)).
 - **Or gently place a clean, light object on the screen,** with nothing sharp or gritty, and line its end up with the drawn 0 line, not with the edge of the glass. The 0 line sits 5 mm inside the display's safe area (8 mm on the Pixel 6 Pro and 7 Pro, whose sides curve), so the scale stays on the flat part of the glass, clear of rounded corners and cut-outs. The grey strips outside it hold no marks.
-- **The range finder never needs contact:** you compare a distant object with the scale on the screen.
+- **The range finder never needs contact:** you compare a distant object with the bars on the screen.
 - **Tap or drag with a clean finger,** never a tool, to set marks.
 
 ## How to use it
@@ -60,7 +60,7 @@ Browsers don't say how big a pixel is. But each device's spec sheet gives its pa
 - **Fine adjustment:** 90% to 110%. It is not saved; it resets when the page is reloaded. Tool settings are not saved either.
 - **Touching the drawing:** a tap or a sideways drag moves the mark, centre or arm; an up-and-down swipe scrolls the page instead.
 - **Catenary half span is limited to 20 times a** (beyond that the curve is millions of times taller than the screen).
-- **Range finder accuracy:** about 10 to 20%. It depends on holding the phone at the typed distance, on the object's real size, and on dragging exactly across it; 10% error in any of these gives about 10% error in the distance.
+- **Range finder accuracy:** about 10 to 20%. It depends on the object's real height (people, cars and poles vary) and on the eye-to-screen distance; 10% error in either gives about 10% error in the distance. The estimate from your height (0.36 times it, with your arm straight) is a rough rule from typical body proportions and can be 10% off for one person; measuring it is better. Bars taller than 150 mm are cut off (the page says so).
 - **Reference card sizes are nominal** (see [CARDS.md](CARDS.md)); real coins, batteries and wires vary slightly, and stranded wire is wider than the solid conductor shown.
 - **Drawings are limited by the screen.** A shape larger than the page is cut off; a set square longer than the screen is wider than the page (the page says so).
 - **Fastener sizes are nominal** (the basic or maximum size in the standard), not measured parts. Real parts vary within the standard's tolerances, usually by less than 0.5 mm, and other standards (such as DIN 934 nuts, with 17 mm across flats for M10 where ISO 4032 has 16 mm) differ.
@@ -179,7 +179,7 @@ Inch, UNC threads per inch (ASME B1.1) and finished hex nuts (ASME B18.2.2), bas
 | Round items' side views are as wide as their diameter, and batteries' and coins' are exactly as long or thick as their notes say | Tested automatically |
 | Every shape's default drawing, labels included, fits across the narrowest listed screen in mm and in inches, and starts centred | Tested automatically |
 | Published values (AWG 0, 10, 24; ring size 7; M6 and 1/4-20 tap drills; quarter, 2 euro, AA, CR2032, 18650, A4, 0805, NPS 1/2) appear in CARDS.md as printed in the sources | Tested automatically |
-| Range finder distance = size x eye distance / span; font sizes are pt / 72 inch | Tested automatically; the range finder's real-world accuracy has not been measured |
+| Range finder bars are drawn object height x eye distance / distance tall (read back from the canvas pixels), taps read the distance between bars, and the eye distance is 0.36 x your height unless typed; font sizes are pt / 72 inch | Tested automatically; the range finder's real-world accuracy, and the 0.36 rule, have not been measured |
 | Every scale starts at a drawn 0 line inside the display, and every instruction that places something on the glass says to do it gently | Tested automatically (no "left edge of the screen"; "gently" next to any place/lay/rest on) |
 | The 0 line is 5 mm inside the display (8 mm on the curved Pixel 6 Pro and 7 Pro), with equal right margins, and the scale is unchanged | Tested automatically in Chromium, WebKit and Firefox (simulated screens) |
 | A drawing taller than the screen can be scrolled past (vertical swipes on it scroll the page) | Tested automatically (the CSS setting and the cancelled-touch handling); a phone user reported the page stuck before this fix, 15 December 2026 |

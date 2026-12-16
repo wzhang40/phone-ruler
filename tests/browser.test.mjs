@@ -496,30 +496,47 @@ for (const engine of engines) {
     await ctx.close();
   });
 
-  test(engine + ': range finder: distance = object size x eye distance / span; fonts at true point size', { skip: firefox }, async () => {
+  test(engine + ': range finder: each bar is object height x eye distance / distance tall; fonts at true point size', { skip: firefox }, async () => {
     const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
     const problems = [];
     const { ctx, page } = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
     const k = (await info(page)).k;
     await page.selectOption('#tool', 'range');
     assert.match(await page.textContent('#info'), /^How to use: \(1\)/);
-    assert.equal(await page.evaluate(() => document.getElementById('ruler').style.touchAction), 'none');
-    // A vertical drag of 17 mm at 500 mm for a 1.7 m person: 1700 x 500 / 17 = 50 m.
-    const x = 100, y0 = 60, y1 = 60 + 17 * k;
-    await page.mouse.move(x, y0); await page.mouse.down(); await page.mouse.move(x, y1, { steps: 5 }); await page.mouse.up();
-    const span = await page.evaluate(() => { const t = state.tap.range; return Math.hypot(t.x - t.x0, t.y - t.y0) / pxPerMm(); });
-    const r = await page.textContent('#reading');
-    const D = 1700 * 500 / span / 1000;
-    assert.ok(r.includes('Distance about ' + D.toFixed(D < 10 ? 2 : 1) + ' m'), r + ' (span ' + span + ')');
-    assert.ok(Math.abs(D - 50) < 0.5, String(D));
-    // A custom object: 10 m at 600 mm.
-    await page.selectOption('#params label:nth-of-type(2) select', 'custom');
-    await page.fill('#params label:nth-of-type(1) input', '600');
-    await page.fill('#params label:nth-of-type(3) input', '10000');
-    assert.ok((await page.textContent('#reading')).includes('Distance about ' + (10000 * 600 / span / 1000).toFixed(1) + ' m'));
-    // Other tools scroll normally again.
-    await page.selectOption('#tool', 'coins');
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('ruler')).touchAction), 'pan-y');
+    // Defaults: a 1.70 m person, eye distance 0.36 x 1.70 m = 612 mm, ten bars from 20 to 200 m.
+    const R = await page.evaluate(() => { const R = rangeSetup(state.values.range); return { H: R.H, L: R.L, dists: R.dists }; });
+    assert.equal(R.H, 1700); assert.ok(Math.abs(R.L - 612) < 1e-9);
+    assert.deepEqual(R.dists.map(x => Math.round(x)), [20, 40, 60, 80, 100, 120, 140, 160, 180, 200]);
+    // Each bar's drawn height, read from the canvas pixels: the band colour ends within a pixel of
+    // H x L / D above the base line.
+    const bars = await page.evaluate(() => {
+      const k = pxPerMm(), f = frame(k), v = state.values.range, R = rangeSetup(v), Lay = rangeLayout(k, f.w, R), r = window.devicePixelRatio;
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      return R.dists.map(D => {
+        const X = Math.round((f.x + Lay.x(D)) * r);
+        let y = Math.round(Lay.base * r) - 3;
+        // Up from the base line while the pixel is painted and not white (the band is pale yellow).
+        while (y > 0 && img[(y * canvas.width + X) * 4 + 3] > 0 && img[(y * canvas.width + X) * 4 + 2] < 200) y--;
+        return { D, want: R.s(D), got: (Lay.base * r - y) / r / k };
+      });
+    });
+    for (const b of bars) assert.ok(Math.abs(b.got - b.want) < 2 / k, b.D + ' m: drawn ' + b.got + ' mm, want ' + b.want);
+    // A tap between bars reads the distance there.
+    const tap = await page.evaluate(() => { const k = pxPerMm(), R = rangeSetup(state.values.range), Lay = rangeLayout(k, frame(k).w, R);
+      state.tap.range = { x: Lay.x(50), y: 10 }; render(); return format(R.s(50)); });
+    assert.equal(await page.textContent('#reading'), 'At 50 m it looks ' + tap + ' tall (eye to screen about ' + await page.evaluate(() => format(612)) + ', from your height).');
+    // A measured eye distance, typed: 1700 x 500 / 50 m = 17 mm.
+    await page.evaluate(() => { state.values.range.eye = 'typed'; buildParams(); render(); });
+    await page.fill('#params label:last-of-type input', '500');
+    assert.ok((await page.textContent('#reading')).startsWith('At 50 m it looks ' + await page.evaluate(() => format(17)) + ' tall (eye to screen ' + await page.evaluate(() => format(500)) + ')'));
+    // A typed height, distances typed the wrong way round, and the cut-off for very tall bars.
+    const custom = await page.evaluate(() => { Object.assign(state.values.range, { object: 'custom', size: 10000, 'from.custom': 500, 'to.custom': 100, bars: 5 }); state.tap.range = null; render();
+      const R = rangeSetup(state.values.range); return { dists: R.dists, s: R.s(100) }; });
+    assert.deepEqual(custom.dists, [100, 200, 300, 400, 500]); assert.equal(custom.s, 50);
+    await page.evaluate(() => { state.values.range['from.custom'] = 10; render(); });
+    assert.match(await page.textContent('#reading'), /are cut off/);
+    assert.ok(await page.evaluate(() => document.getElementById('ruler').getBoundingClientRect().height <= 170 * pxPerMm()));
     // Fonts: each row's em is pt / 72 inch.
     const rows = await page.evaluate(() => fontRows(pxPerMm()).map(r => [r.pt, r.em]));
     for (const [pt, em] of rows) assert.ok(Math.abs(em / k - pt / 72 * 25.4) < 1e-9, pt + ' pt');

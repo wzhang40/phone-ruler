@@ -68,3 +68,9 @@
 - **Options:** separate end and side drawings; Z's combined drawing; for shapes, scale the drawing to fit (it would no longer be true size) or choose smaller default sizes.
 - **Decision:** the combined drawing: a circle, and two lines from its sides running down, d apart. Batteries, coins and button cells show their full length or thickness between two cross lines; wires, drills and pipes are cut off after 10 mm. Shapes keep true size: defaults were reduced so every drawing, labels included, is at most 40 mm wide (the narrowest listed drawing is 47.6 mm, iPhone 12 and 13 mini), and the drawing height grows to fit.
 - **Trade-offs:** long batteries make tall cards (the page scrolls). A typed size larger than the screen is still cut off, which the README states.
+
+## D13. The range finder becomes a printed-style card (2026-12-16)
+- **Context:** Z asked for the range finder to work like plastic or paper rangefinder cards: a known height, bars for a sample of distances, read by matching, no recording or sums, with the eye distance guessed from the user's height when not measured.
+- **Options:** keep the drag-and-calculate tool; a 1/x curve only; bars at sample distances with the curve through them.
+- **Decision:** bars with the curve. Common objects with their heights printed, or a typed height; nearest and farthest distance and the number of bars can be typed; the eye distance is typed or taken as 0.36 x height. The drag gesture is gone, so the drawing scrolls like every other tool (no `touch-action: none`).
+- **Trade-offs:** the 0.36 rule is rough and stated as such; reading by eye between bars is less exact than a drag, but needs nothing from the user. Bars are cut at 150 mm so the drawing stays a sensible size.
