@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-S+kqoZ4yorsPa/d/sgXgeRAm6p8n+ZeQm1rZnTyKxgc='; style-src 'sha256-tdQG/ImdSK7FZg0zzn7tQ03YdcbpBl1EyzCSJGcr8wc='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DN7JffxEtJGIbhw33+fZru3JMT3vk/TWw4G/4u1ngjA='; style-src 'sha256-tdQG/ImdSK7FZg0zzn7tQ03YdcbpBl1EyzCSJGcr8wc='; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Phone Ruler</title>
@@ -319,7 +319,8 @@ const SHAPES = {
   cycloid: { label: 'Cycloid', params: [['r', 'Rolling radius', 'len', 0.5, 100, 6], ['arches', 'Arches', 'int', 1, 10, 2]],
     make: v => { const T = 2 * Math.PI * v.arches, n = 800 * v.arches, x0 = Math.PI * v.r * v.arches;
       return { closed: false, pts: Array.from({ length: n + 1 }, (_, i) => { const t = T * i / n; return [v.r * (t - Math.sin(t)) - x0, -v.r * (1 - Math.cos(t)) + v.r]; }),
-        guides: [[[-x0, v.r], [x0, v.r]]], facts: 'Each arch is 8 r long.' }; } },
+        guides: [[[-x0, v.r], [x0, v.r]], Array.from({ length: 201 }, (_, i) => { const p = polar(v.r, 2 * Math.PI * i / 200); return [p[0] - x0 + Math.PI * v.r, p[1]]; })],
+        facts: 'Each arch is 8 r long. The rolling circle is dashed.' }; } },
   // A hanging chain: y = a cosh(x / a), lowest point at the centre.
   catenary: { label: 'Catenary (hanging chain)', params: [['a', 'Parameter a', 'len', 1, 300, 15], ['X', 'Half span', 'len', 1, 300, 30]],
     // The span is limited to 20 a, where the sag is already 240 million times a: far off any screen.
@@ -345,6 +346,33 @@ const SHAPES = {
       facts: '|x/a|^' + v.e + ' + |y/b|^' + v.e + ' = 1.' }) }
 };
 
+// Dimension lines drawn on each shape: [x1, y1, x2, y2, name, value in mm], in mm around the centre
+// (y downwards). Each line is exactly as long as its value; the tests check this.
+const DIMS = {
+  polygon: v => [[0, 0, 0, -v.R, 'R', v.R]],
+  rectangle: v => {
+    const r = Math.min(v.r, v.w / 2, v.h / 2), cx = v.w / 2 - r, cy = -v.h / 2 + r, d = r / Math.SQRT2;
+    return [[-v.w / 2, v.h / 2 + 4, v.w / 2, v.h / 2 + 4, 'w', v.w], [v.w / 2 + 4, -v.h / 2, v.w / 2 + 4, v.h / 2, 'h', v.h]]
+      .concat(r > 0 ? [[cx, cy, cx + d, cy - d, 'r', r]] : []);
+  },
+  ellipse: v => [[0, 0, v.a, 0, 'a', v.a], [0, 0, 0, -v.b, 'b', v.b]],
+  parabola: v => [[0, 0, 0, -v.f, 'f', v.f], [0, 4, v.X, 4, 'X', v.X]],
+  hyperbola: v => { const X = v.a * Math.cosh(Math.asinh(v.Y / v.b));
+    return [[0, 0, v.a, 0, 'a', v.a], [v.a, 0, v.a, -v.b, 'b', v.b], [X + 4, 0, X + 4, -v.Y, 'Y', v.Y]]; },
+  star: v => { const p = polar(v.r, -Math.PI / 2 + Math.PI / v.n); return [[0, 0, 0, -v.R, 'R', v.R], [0, 0, p[0], p[1], 'r', v.r]]; },
+  spiral: v => { const m = Math.floor(v.turns);
+    return (v.r0 > 0 ? [[0, 0, v.r0, 0, 'r0', v.r0]] : []).concat(m >= 1 ? [[v.r0 + v.gap * (m - 1), 0, v.r0 + v.gap * m, 0, 'gap', v.gap]] : []); },
+  involute: v => [[0, 0, v.r, 0, 'r', v.r]],
+  evolute: v => [[0, 0, v.a, 0, 'a', v.a], [0, 0, 0, -v.b, 'b', v.b]],
+  cycloid: v => { const xc = -Math.PI * v.r * v.arches + Math.PI * v.r; return [[xc, 0, xc, v.r, 'r', v.r]]; },
+  catenary: v => [[0, 0, 0, v.a, 'a', v.a], [0, 0, Math.min(v.X, 20 * v.a), 0, 'X', Math.min(v.X, 20 * v.a)]],
+  sine: v => { const len = v.L * v.cycles, xp = -len / 2 + v.L / 4;
+    return [[xp, 0, xp, -v.A, 'A', v.A]].concat(v.cycles >= 1.25 ? [[xp, -v.A - 3, xp + v.L, -v.A - 3, 'L', v.L]] : []); },
+  lissajous: v => [[0, 0, v.A, 0, 'A', v.A], [0, 0, 0, -v.B, 'B', v.B]],
+  rose: v => [[0, 0, v.R, 0, 'R', v.R]],
+  superellipse: v => [[0, 0, v.a, 0, 'a', v.a], [0, 0, 0, -v.b, 'b', v.b]]
+};
+
 // ---- Tools ----
 // A parameter is [id, label, kind, min, max, default] (lengths in mm) or [id, label, 'choice', options, default]
 // or [id, label, 'bool', default]. params(v) may depend on the current values.
@@ -356,7 +384,7 @@ const TOOLS = {
   compass: { label: 'Compass (circle)', params: () => [['r', 'Radius', 'len', 0.5, 400, 25], ['grid', '10 mm grid', 'bool', false]] },
   shapes: { label: 'Shapes and curves',
     params: v => [['shape', 'Shape', 'choice', Object.keys(SHAPES).map(k => [k, SHAPES[k].label]), 'polygon']]
-      .concat(SHAPES[v.shape || 'polygon'].params.map(p => [v.shape + '.' + p[0]].concat(p.slice(1))), [['grid', '10 mm grid', 'bool', false]]) },
+      .concat(SHAPES[v.shape || 'polygon'].params.map(p => [v.shape + '.' + p[0]].concat(p.slice(1))), [['dims', 'Show sizes', 'bool', true], ['grid', '10 mm grid', 'bool', false]]) },
   fasteners: { label: 'Nuts, bolts and washers',
     params: v => {
       const inch = v.system === 'inch', list = inch ? INCH : METRIC;
@@ -420,6 +448,24 @@ function grid(k, w, h, cx, cy) {
   for (let y = cy % (10 * k); y <= h; y += 10 * k) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
   ctx.stroke(); ctx.restore();
 }
+// A dimension line with end ticks and a label such as "R = 25" (in the chosen unit) beside its middle.
+function dimension(d, k, ox, oy) {
+  const [x1, y1, x2, y2, name, value] = d, len = Math.hypot(x2 - x1, y2 - y1);
+  if (len === 0) return;
+  const ux = (x2 - x1) / len, uy = (y2 - y1) / len, nx = -uy, ny = ux, t = 1.2 * k;
+  const X1 = ox + x1 * k, Y1 = oy + y1 * k, X2 = ox + x2 * k, Y2 = oy + y2 * k;
+  ctx.save(); ctx.strokeStyle = colors.dim; ctx.fillStyle = colors.dim;
+  ctx.beginPath(); ctx.moveTo(X1, Y1); ctx.lineTo(X2, Y2);
+  ctx.moveTo(X1 + nx * t, Y1 + ny * t); ctx.lineTo(X1 - nx * t, Y1 - ny * t);
+  ctx.moveTo(X2 + nx * t, Y2 + ny * t); ctx.lineTo(X2 - nx * t, Y2 - ny * t); ctx.stroke();
+  const digits = state.unit === 'in' ? 3 : state.unit === 'cm' ? 2 : 1;
+  ctx.textBaseline = 'middle';
+  // Beside an upright line the label starts at the line, so it never covers it; above a flat line it is centred.
+  const align = Math.abs(nx) > 0.7 ? (nx > 0 ? 'left' : 'right') : 'center';
+  text(name + ' = ' + String(+toUnit(value).toFixed(digits)), (X1 + X2) / 2 + nx * 2 * k, (Y1 + Y2) / 2 + ny * 2.5 * k, k * 0.8, align);
+  ctx.restore();
+}
+
 function cross(x, y, size) {
   ctx.beginPath(); ctx.moveTo(x - size, y); ctx.lineTo(x + size, y); ctx.moveTo(x, y - size); ctx.lineTo(x, y + size); ctx.stroke();
 }
@@ -537,7 +583,7 @@ const DRAW = {
     if (v.grid) grid(k, w, h, t.x, t.y);
     ctx.beginPath(); ctx.arc(t.x, t.y, v.r * k, 0, 2 * Math.PI); ctx.stroke();
     cross(t.x, t.y, 2 * k);
-    ctx.setLineDash([2 * k, 2 * k]); ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(t.x + v.r * k, t.y); ctx.stroke(); ctx.setLineDash([]);
+    dimension([0, 0, v.r, 0, 'r', v.r], k, t.x, t.y);
     return 'Radius ' + format(v.r) + ', diameter ' + format(2 * v.r) + ', circumference ' + format(2 * Math.PI * v.r) +
       ', area ' + formatArea(Math.PI * v.r * v.r) + '. Tap to move the centre.';
   },
@@ -551,6 +597,7 @@ const DRAW = {
     for (const b of s.more || []) poly(b, k, t.x, t.y, false);
     poly(s.pts, k, t.x, t.y, s.closed);
     cross(t.x, t.y, 1.5 * k);
+    if (v.dims) for (const d of DIMS[v.shape](shapeValues(v))) dimension(d, k, t.x, t.y);
     // The shoelace area is only right for shapes that don't cross themselves.
     const len = pathLength(s.pts, s.closed);
     return [(s.closed && !s.crosses ? 'Perimeter ' + format(len) + ', area ' + formatArea(pathArea(s.pts)) : (s.more ? 'Length of each branch ' : 'Length ') + format(len)) + '.',
@@ -621,7 +668,7 @@ function draw() {
   canvas.height = Math.round(h * r);
   ctx.setTransform(r, 0, 0, r, 0, 0);
   const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  colors = dark ? { fg: '#eee', band: '#222', grid: '#333', mark: '#ff5050' } : { fg: '#111', band: '#f6e7a8', grid: '#ddd', mark: '#d00000' };
+  colors = dark ? { fg: '#eee', band: '#222', grid: '#333', mark: '#ff5050', dim: '#6ab0ff' } : { fg: '#111', band: '#f6e7a8', grid: '#ddd', mark: '#d00000', dim: '#0050b0' };
   ctx.strokeStyle = colors.fg; ctx.fillStyle = colors.fg; ctx.lineWidth = 1; ctx.textBaseline = 'alphabetic';
   return DRAW[state.tool](k, w, h, values(state.tool));
 }

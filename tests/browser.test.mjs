@@ -337,6 +337,39 @@ for (const engine of engines) {
     await ctx.close();
   });
 
+  test(engine + ': every dimension line is as long as the value it shows', { skip: firefox }, async () => {
+    const problems = [];
+    const { ctx, page } = await openPage(browser, { context: {} }, problems);
+    const bad = await page.evaluate(() => {
+      const out = [];
+      for (const name of Object.keys(SHAPES)) {
+        // Defaults, then every setting at its minimum and at its maximum.
+        const sets = ['def', 'min', 'max'].map(which => Object.fromEntries(SHAPES[name].params.map(p => [p[0], which === 'def' ? p[5] : which === 'min' ? p[3] : p[4]])));
+        if (!DIMS[name]) { out.push(name + ': no dimensions'); continue; }
+        for (const v of sets) {
+          const dims = DIMS[name](v);
+          if (!dims.length && name !== 'spiral') out.push(name + ': none shown');
+          for (const [x1, y1, x2, y2, label, value] of dims) {
+            if (![x1, y1, x2, y2, value].every(Number.isFinite)) out.push(name + ' ' + label + ': not finite');
+            else if (Math.abs(Math.hypot(x2 - x1, y2 - y1) - value) > 1e-9 * Math.max(1, value)) out.push(name + ' ' + label + ': drawn ' + Math.hypot(x2 - x1, y2 - y1) + ', says ' + value);
+          }
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+    // The switch hides them.
+    const d = DEVICES.find(x => x.name.startsWith('iPhone 16 Pro,'));
+    const p2 = await openPage(browser, { context: { ...iosContext(d, IPHONE_UA), isMobile: true } }, problems);
+    await p2.page.selectOption('#tool', 'shapes');
+    assert.equal(await p2.page.evaluate(() => state.values.shapes.dims), true);
+    await p2.page.uncheck('#params input[type=checkbox] >> nth=0');
+    assert.equal(await p2.page.evaluate(() => state.values.shapes.dims), false);
+    assert.deepEqual(problems, []);
+    await p2.ctx.close();
+    await ctx.close();
+  });
+
   test(engine + ': a drawing taller than the screen can still be scrolled', { skip: firefox }, async () => {
     // Touches on the drawing must be allowed to scroll the page up and down (touch-action: pan-y);
     // "none" trapped the page under the size gauge and the bank card on a phone.
