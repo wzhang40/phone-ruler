@@ -50,3 +50,9 @@
 - **Options:** camera and AR (needs permissions and is not in Lockdown Mode's reach); stadiametric estimate with a known object size and a measured eye-to-screen distance.
 - **Decision:** the stadiametric estimate, with step-by-step instructions on the page and the accuracy stated (10 to 20%).
 - **Trade-offs:** it depends on the person holding the phone steady at the typed distance; no permissions, nothing leaves the device.
+
+## D10. Nothing goes on the glass (2026-12-16)
+- **Context:** Z pointed out that a phone screen is fragile glass, opaque, and should stay clean, so tools that ask people to lay bolts, drills or cards on it are wrong.
+- **Options:** keep contact-based instructions with a warning; redesign every use around holding things just above the screen or along its left edge.
+- **Decision:** the second. Every instruction says to hold things just above the screen and look straight down, or to line them up with the left edge where scales start at 0. The thread pitch comb moved to the left edge so a bolt can be held beside the phone. The range finder compares the object seen just past the phone's edge with a scale along that edge. A test rejects wording that asks for contact.
+- **Trade-offs:** holding a part above the glass adds a small size error (about 1% per 3 mm of height at 30 cm), which the page states.

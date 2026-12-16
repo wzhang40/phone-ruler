@@ -55,6 +55,7 @@ Every tool draws in millimetres and multiplies by the same scale `k` (CSS pixels
 - **Shapes and curves** (`SHAPES`): each `make` returns points in mm around (0, 0). Length is the sum of the straight pieces between points; area uses the shoelace formula (half the sum of `x1 y2 - x2 y1`), which is only right for curves that don't cross themselves, so the Lissajous and rose curves show length only. The tests compare the results with exact formulas: for example an ellipse's perimeter with Ramanujan's approximation (good to better than 1 part in a million for these sizes) and a spiral's length with its integral.
 - **Curves from geometry:** the parabola is `y = x^2 / (4 f)` with its focus at height `f`; the hyperbola is drawn as `x = a cosh u, y = b sinh u` (and its mirror); the involute of a circle is the path of a taut string unwound from it, `x = r (cos t + t sin t), y = r (sin t - t cos t)`; the evolute of an ellipse (its centres of curvature) is `x = (a^2 - b^2)/a cos^3 t, y = (b^2 - a^2)/b sin^3 t`; the cycloid is the path of a point on a rolling circle, `x = r (t - sin t), y = r (1 - cos t)`; the catenary is a hanging chain, `y = a cosh(x / a)`. Extra lines (asymptotes, base circle, ellipse, rolling line) are dashed.
 - **Touch:** the drawing has `touch-action: pan-y`, so the browser scrolls on an up-and-down swipe and sends `pointercancel`; the page then puts the mark back where it was. With `none`, a drawing taller than the screen left no place to swipe, and the page looked frozen.
+- **Using the tools without touching the glass:** every tool is used by holding things just above the screen or beside its left edge. An object at height `h` above the screen, seen from `E` away, looks `E / (E - h)` times bigger, about 1% for 3 mm at 30 cm. The pitch comb's teeth end exactly at the screen's left edge (`x = 0`), so a bolt held beside the phone lines up with them.
 - **Fasteners** (`METRIC`, `INCH`): sizes from the standards listed in the README. A nut's corners are `s x 2 / sqrt 3` across. The dashed circle in the nut is the thread's minor diameter, `d - 1.0825 p` (ISO 724). The pitch comb draws 60-degree teeth `p` apart, `p x sqrt 3 / 2` deep.
 
 - **Reference cards** (`CARDS`): each card is a list of groups, and each group a list of items such as `circle('AA', 14.5, ...)`. `cardLayout` places them left to right, wrapping at the page width; a tap finds the item under the finger and shows its description. Some sizes are worked out from definitions rather than typed in: AWG wire `0.127 x 92^((36 - n) / 39)` mm, US ring sizes `(0.458 + 0.032 n)` inches, metric tap drills `d - p`.
@@ -63,7 +64,7 @@ Every tool draws in millimetres and multiplies by the same scale `k` (CSS pixels
 
 ## 6. How to verify it yourself
 
-1. Lay a real ruler or a bank card on the screen. The marks should line up to within about 0.3 mm over the width of a phone.
+1. Hold a real ruler or a bank card flat just above the screen, lined up with its left edge, and look straight down. The marks should line up to within about 0.3 mm over the width of a phone (plus about 1% for every 3 mm of height, with your eye 30 cm away).
 2. Read the "Screen data" line and compare the pixels and ppi with your device's spec page.
 3. Run the tests (see README). `tests/page.test.mjs` cross-checks each row's pixels, ppi and stated diagonal.
 

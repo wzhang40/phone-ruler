@@ -137,3 +137,12 @@ test('reference numbers match published values', () => {
   ];
   for (const l of lines) assert.ok(cardsDoc.includes(l), l);
 });
+
+test('nothing asks people to put things on the glass', () => {
+  // The screen is fragile, can't be seen through and should stay clean (DECISIONS.md D10).
+  const banned = /\b(lay|lays|laid|rest|press|put)\b[^.]{0,40}\b(on|onto|against)\b|against the screen|on the screen|on the outline|on them\b/i;
+  for (const [name, textBody] of [['index.html', html], ['README.md', readme], ['TUTORIAL.md', tutorial], ['CARDS.md', cardsDoc]]) {
+    const lines = textBody.split('\n').filter(l => banned.test(l) && !/Keep things off the glass|nothing in this page asks you to put things on it|Please don't put things on the screen|lay the bolt on the circle|Design for the real object|asks you to lay, rest or press anything on the screen|list of words/.test(l));
+    assert.deepEqual(lines, [], name);
+  }
+});
